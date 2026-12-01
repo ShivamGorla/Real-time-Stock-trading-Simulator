@@ -127,9 +127,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!name) return say('Enter a display name.', false);
         return send('PUT', '/api/user/me', { name: name }).then(function (r) {
             if (!r.ok) return say(errorText(r.body, 'Could not save your name.'), false);
-            document.getElementById('user-name').textContent = r.body.name;
-            var chip = document.getElementById('user-chip-name');
-            if (chip) chip.textContent = r.body.name;
+            var nameEl = document.getElementById('user-name');
+            if (nameEl) nameEl.textContent = r.body.name;
+            var initialsEl = document.getElementById('user-initials');
+            if (initialsEl && StockSim.initials) initialsEl.textContent = StockSim.initials(r.body.name);
             say('Name updated.', true);
         });
     });

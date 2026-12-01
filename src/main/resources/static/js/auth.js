@@ -144,7 +144,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 body: formData.toString()
             }).then(function (res) {
                 if (res.ok) {
-                    window.location.href = '/dashboard.html';
+                    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    var overlay = document.getElementById('login-success-overlay');
+                    if (overlay && !reduced) {
+                        try { sessionStorage.setItem('stocksim.fromLogin', '1'); } catch (_) {}
+                        overlay.setAttribute('aria-hidden', 'false');
+                        overlay.classList.add('is-active');
+                        setTimeout(function () {
+                            window.location.href = '/dashboard.html';
+                        }, 520);
+                    } else {
+                        window.location.href = '/dashboard.html';
+                    }
                 } else if (res.status === 403) {
                     showAlert(errorDiv, 'Please verify your email first. Check your inbox for the link, or request a new one from the Forgot password page.');
                     pass.value = '';

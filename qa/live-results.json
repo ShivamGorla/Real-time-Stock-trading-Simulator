@@ -3,43 +3,47 @@
   "database": "stocksim_smoke_test",
   "results": [
     {
-      "name": "Real browser registration, login, session and initial wallet",
+      "name": "Real browser registration, failed login guard, branded login transition, session and initial wallet",
       "status": "PASS",
       "evidence": {
+        "disposableTestAccount": true,
         "initialBalance": 100000,
-        "initialLedgerRows": 1,
-        "disposableTestAccount": true
+        "initialLedgerRows": 1
       }
     },
     {
-      "name": "Stock search, live chart, genuine empty portfolio and keyboard access",
+      "name": "Multi-page navigation: Dashboard -> Account top-up credits wallet and exactly one ledger/payment row",
       "status": "PASS"
     },
     {
-      "name": "Browser top-up credits wallet and exactly one ledger/payment row",
+      "name": "Market page: stock search, live chart, timeframes, keyboard access and genuine empty orders",
       "status": "PASS"
     },
     {
-      "name": "BUY cancellation and confirmed BUY INFY; holdings/WAC/equity reconcile with SQL",
+      "name": "Market page: BUY cancellation and confirmed BUY INFY; holdings/WAC/equity reconcile with SQL",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1922.08,
-        "walletBalance": 97155.84,
+        "executionPrice": 1660.59,
+        "walletBalance": 97678.82,
         "quantity": 2
       }
     },
     {
-      "name": "Confirmed SELL INFY updates realized/unrealized P&L and SQL balance",
+      "name": "Market page: confirmed SELL INFY updates realized/unrealized P&L and SQL balance",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1922.08,
-        "walletBalance": 99077.92,
+        "executionPrice": 1660.59,
+        "walletBalance": 99339.41,
         "realizedPnl": 0,
         "unrealizedPnl": 0
       }
     },
     {
-      "name": "All eight report downloads have correct content, headers and browser delivery",
+      "name": "Portfolio page: displays real holdings, order history, P&L and Trade links open stock on Market",
+      "status": "PASS"
+    },
+    {
+      "name": "Account page: all eight report downloads have correct content, headers and browser delivery",
       "status": "PASS",
       "evidence": [
         {
@@ -51,19 +55,19 @@
         {
           "report": "profile",
           "format": "pdf",
-          "bytes": 1325,
+          "bytes": 1326,
           "status": 200
         },
         {
           "report": "transactions",
           "format": "csv",
-          "bytes": 107,
+          "bytes": 108,
           "status": 200
         },
         {
           "report": "transactions",
           "format": "pdf",
-          "bytes": 1281,
+          "bytes": 1282,
           "status": 200
         },
         {
@@ -81,13 +85,13 @@
         {
           "report": "portfolio",
           "format": "csv",
-          "bytes": 103,
+          "bytes": 101,
           "status": 200
         },
         {
           "report": "portfolio",
           "format": "pdf",
-          "bytes": 1291,
+          "bytes": 1287,
           "status": 200
         }
       ]
@@ -97,7 +101,7 @@
       "status": "PASS"
     },
     {
-      "name": "Authenticated cross-user isolation and unauthenticated report denial",
+      "name": "Authenticated cross-user isolation and unauthenticated API/page protection",
       "status": "PASS"
     },
     {
@@ -110,13 +114,13 @@
         "statuses": [
           200,
           200,
-          409,
-          200
+          200,
+          409
         ]
       }
     },
     {
-      "name": "Profile update and password change use authenticated session; relogin succeeds",
+      "name": "Account page UI: profile update, password change, logout and relogin succeed",
       "status": "PASS"
     }
   ],
@@ -129,6 +133,41 @@
     {
       "method": "POST",
       "path": "/api/auth/login",
+      "status": 401
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/user/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/portfolio",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/user/me",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/top-up",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/user/me",
       "status": 200
     },
     {
@@ -154,26 +193,6 @@
     {
       "method": "GET",
       "path": "/api/stocks/INFY/history",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "path": "/api/payments/top-up",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/orders",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/user/me",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/portfolio",
       "status": 200
     },
     {
@@ -208,12 +227,12 @@
     },
     {
       "method": "GET",
-      "path": "/api/stocks",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/portfolio",
+      "path": "/api/stocks",
       "status": 200
     },
     {
@@ -228,62 +247,17 @@
     },
     {
       "method": "GET",
-      "path": "/api/reports/profile",
+      "path": "/api/user/me",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/reports/profile",
+      "path": "/api/orders",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/reports/transactions",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/reports/transactions",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/reports/trading-history",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/reports/trading-history",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/reports/portfolio",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/reports/portfolio",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "path": "/api/assistant/chat",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "path": "/api/auth/logout",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "path": "/api/health",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "path": "/api/auth/login",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
@@ -312,6 +286,106 @@
       "status": 200
     },
     {
+      "method": "GET",
+      "path": "/api/user/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/profile",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/profile",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/transactions",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/transactions",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/trading-history",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/trading-history",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/portfolio",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/portfolio",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/user/me",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/chat",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/user/me",
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/user/me",
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/user/me/password",
+      "status": 204
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/user/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/portfolio",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders",
+      "status": 200
+    },
+    {
       "method": "POST",
       "path": "/api/auth/logout",
       "status": 200
@@ -323,14 +397,18 @@
     }
   ],
   "exceptions": [],
-  "consoleErrors": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 ()"
+  ],
   "ai": {
-    "status": "BLOCKED",
+    "status": "PASS",
     "httpStatus": 200,
-    "errorCode": "LLM_AUTHENTICATION_ERROR",
-    "toolsUsed": [],
-    "financialStateUnchanged": true,
-    "reason": "Live provider did not return a successful answer; no live AI success claimed."
+    "toolsUsed": [
+      "get_wallet_balance",
+      "get_portfolio",
+      "preview_trade_proposal"
+    ],
+    "financialStateUnchanged": true
   },
-  "sqlFinal": "99527.92\t1\t1922.080000\t0.00\t4\t2\t8"
+  "sqlFinal": "99789.41\t1\t1660.590000\t0.00\t4\t2\t8"
 }

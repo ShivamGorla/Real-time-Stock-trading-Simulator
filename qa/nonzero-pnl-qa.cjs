@@ -1,4 +1,4 @@
-/* Optional real SELL check: disposable schema only; prices change naturally. */
+/* Optional real SELL check: disposable schema only; prices change naturally (multi-page). */
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -9,6 +9,7 @@ const modules = process.env.QA_NODE_MODULES || path.join(os.tmpdir(), 'stocksim-
 const { chromium } = require(path.join(modules, 'playwright'));
 const baseURL = process.env.QA_BASE_URL || 'http://127.0.0.1:18080';
 const cents = value => Math.round(Number(value) * 100);
+
 async function main() {
     const db = new URL((process.env.DB_URL || '').replace(/^jdbc:/, ''));
     assert.equal(db.pathname, '/stocksim_smoke_test');
@@ -33,6 +34,8 @@ async function main() {
         await page.locator('#password').fill(password);
         await page.locator('#login-form button[type=submit]').click();
         await page.waitForURL('**/dashboard.html');
+        await page.locator('nav a[href="/market.html"]').click();
+        await page.waitForURL('**/market.html');
         await page.waitForFunction(() => !document.getElementById('trade-order-submit').disabled);
         page.once('dialog', dialog => dialog.accept());
         await page.locator('#trade-order-submit').click();
@@ -40,7 +43,6 @@ async function main() {
         const orders = await (await context.request.get(baseURL + '/api/orders')).json();
         const buy = orders.find(order => order.side === 'BUY');
         assert.equal(buy.symbol, 'INFY');
-        // Wait for the existing simulated price engine. Never write prices or accounting data.
         let observedPrice = buy.executionPrice;
         const deadline = Date.now() + 60000;
         while (cents(observedPrice) === cents(buy.executionPrice) && Date.now() < deadline) {
@@ -61,8 +63,10 @@ async function main() {
         assert.notEqual(expectedCents, 0, 'Price returned to the original execution price; nonzero check not established');
         const portfolio = await (await context.request.get(baseURL + '/api/portfolio')).json();
         assert.equal(cents(portfolio.totalRealizedPnl), expectedCents);
+        await page.locator('nav a[href="/portfolio.html"]').click();
+        await page.waitForURL('**/portfolio.html');
         const expectedDisplay = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(expectedCents / 100);
-        await page.waitForFunction(text => document.getElementById('live-realized').textContent === text, expectedDisplay);
+        await page.waitForFunction(text => document.getElementById('live-realized')?.textContent === text, expectedDisplay);
         const user = await (await context.request.get(baseURL + '/api/user/me')).json();
         assert(Number.isSafeInteger(user.id) && user.id > 0);
         const sql = `SELECT h.total_realized_pnl,w.balance FROM holdings h JOIN wallets w ON w.user_id=h.user_id WHERE h.user_id=${user.id}`;
