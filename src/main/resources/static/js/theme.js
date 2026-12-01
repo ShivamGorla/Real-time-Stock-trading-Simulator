@@ -21,10 +21,13 @@
             label();
             btn.addEventListener('click', function () {
                 var next = current() === 'dark' ? 'light' : 'dark';
+                root.classList.add('theme-switching');
                 root.setAttribute('data-theme', next);
                 try { localStorage.setItem(KEY, next); } catch (e) { /* ignore */ }
                 label();
                 document.dispatchEvent(new CustomEvent('themechange'));
+                void root.offsetHeight;
+                root.classList.remove('theme-switching');
             });
         });
     });

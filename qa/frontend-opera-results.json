@@ -1,0 +1,841 @@
+{
+  "engine": "opera",
+  "browser": "155.0.8059.85",
+  "fixtureOnly": true,
+  "initial": {
+    "formatters": 1
+  },
+  "afterFiveRefreshes": {
+    "formatters": 1
+  },
+  "results": [
+    {
+      "name": "Homepage and legal pages have no roadmap section or #roadmap links",
+      "status": "PASS"
+    },
+    {
+      "name": "Failed login shows error, does not activate overlay, and does not redirect",
+      "status": "PASS"
+    },
+    {
+      "name": "Successful login displays branded transition overlay and redirects to dashboard",
+      "status": "PASS"
+    },
+    {
+      "name": "Successful login skips transition animation when prefers-reduced-motion is enabled",
+      "status": "PASS"
+    },
+    {
+      "name": "Unauthenticated direct navigation to protected page redirects to login",
+      "status": "PASS"
+    },
+    {
+      "name": "Dashboard: single profile fetch, genuine empty holdings, quick nav links, no focus theft",
+      "status": "PASS"
+    },
+    {
+      "name": "Dashboard: failed logout stays on page and reports error via page-alert",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: five refreshes finish without formatter recreation",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: BUY cancellation sends nothing; confirmation sends one UUID and no client price",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: 422 preserves pending UUID over reload and reconciles without resubmission",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: ambiguous network failure reuses UUID; changed order cannot discard it",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: fast stock selection cannot display an older chart response",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: URL ?symbol=TCS pre-selects TCS; switching to INFY persists across refresh",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: invalid trading quantities never issue a POST",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: SELL cancellation sends nothing; confirmed SELL sends once",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: trade completion refreshes again after an older portfolio poll finishes",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: duplicate refresh and timer tick cannot overlap a slow refresh",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: hidden tab polling pauses; visible tab and BFCache restore polling",
+      "status": "PASS"
+    },
+    {
+      "name": "Market: disconnected APIs show errors and recover after reconnect",
+      "status": "PASS"
+    },
+    {
+      "name": "Account: confirmed top-up refreshes balance; programmatic double submit sends once",
+      "status": "PASS"
+    },
+    {
+      "name": "Account: ambiguous top-up cannot change amount; same-amount retry preserves key",
+      "status": "PASS"
+    },
+    {
+      "name": "Account: new account cannot inherit another user pending top-up or order",
+      "status": "PASS"
+    },
+    {
+      "name": "AI Assistant: polished welcome state, safe bold markdown, zero XSS, friendly tool label, rate-limit recovery",
+      "status": "PASS"
+    },
+    {
+      "name": "Header alignment stays stationary across all 5 authenticated pages and Back/Forward works cleanly",
+      "status": "PASS"
+    },
+    {
+      "name": "home light 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home light 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home light 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home light 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home light 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home light: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "home dark 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home dark 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home dark 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home dark 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home dark 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "home dark: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard light 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard light 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard light 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard light 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard light 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard light: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard dark 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard dark 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard dark 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard dark 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard dark 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "dashboard dark: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "market light 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market light 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market light 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market light 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market light 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market light: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "market dark 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market dark 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market dark 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market dark 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market dark 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "market dark: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio light 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio light 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio light 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio light 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio light 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio light: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio dark 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio dark 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio dark 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio dark 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio dark 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "portfolio dark: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant light 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant light 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant light 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant light 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant light 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant light: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant dark 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant dark 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant dark 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant dark 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant dark 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "assistant dark: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "account light 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account light 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account light 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account light 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account light 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account light: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "account dark 1440px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account dark 1280px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account dark 768px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account dark 390px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account dark 360px: no page overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "account dark: axe WCAG A/AA has no violations",
+      "status": "PASS"
+    },
+    {
+      "name": "Mobile menu Escape restores focus; mobile Sign out exists; theme toggle persists over reload",
+      "status": "PASS"
+    },
+    {
+      "name": "No uncaught JavaScript exceptions",
+      "status": "PASS"
+    }
+  ],
+  "layouts": [
+    {
+      "page": "home",
+      "theme": "light",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "home",
+      "theme": "light",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "dashboard",
+      "theme": "light",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "dashboard",
+      "theme": "light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "dashboard",
+      "theme": "light",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "dashboard",
+      "theme": "light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "dashboard",
+      "theme": "light",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "dashboard",
+      "theme": "dark",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "dashboard",
+      "theme": "dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "dashboard",
+      "theme": "dark",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "dashboard",
+      "theme": "dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "dashboard",
+      "theme": "dark",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "market",
+      "theme": "light",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "market",
+      "theme": "light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "market",
+      "theme": "light",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "market",
+      "theme": "light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "market",
+      "theme": "light",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "market",
+      "theme": "dark",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "market",
+      "theme": "dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "market",
+      "theme": "dark",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "market",
+      "theme": "dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "market",
+      "theme": "dark",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "portfolio",
+      "theme": "light",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "portfolio",
+      "theme": "light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "portfolio",
+      "theme": "light",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "portfolio",
+      "theme": "light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "portfolio",
+      "theme": "light",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "portfolio",
+      "theme": "dark",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "portfolio",
+      "theme": "dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "portfolio",
+      "theme": "dark",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "portfolio",
+      "theme": "dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "portfolio",
+      "theme": "dark",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "assistant",
+      "theme": "light",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "assistant",
+      "theme": "light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "assistant",
+      "theme": "light",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "assistant",
+      "theme": "light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "assistant",
+      "theme": "light",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "assistant",
+      "theme": "dark",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "assistant",
+      "theme": "dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "assistant",
+      "theme": "dark",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "assistant",
+      "theme": "dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "assistant",
+      "theme": "dark",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "account",
+      "theme": "light",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "account",
+      "theme": "light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "account",
+      "theme": "light",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "account",
+      "theme": "light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "account",
+      "theme": "light",
+      "width": 360,
+      "scrollWidth": 360
+    },
+    {
+      "page": "account",
+      "theme": "dark",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "page": "account",
+      "theme": "dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "page": "account",
+      "theme": "dark",
+      "width": 768,
+      "scrollWidth": 768
+    },
+    {
+      "page": "account",
+      "theme": "dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "page": "account",
+      "theme": "dark",
+      "width": 360,
+      "scrollWidth": 360
+    }
+  ],
+  "accessibility": [
+    {
+      "page": "home",
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "page": "home",
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "page": "dashboard",
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "page": "dashboard",
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "page": "market",
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "page": "market",
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "page": "portfolio",
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "page": "portfolio",
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "page": "assistant",
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "page": "assistant",
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "page": "account",
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "page": "account",
+      "theme": "dark",
+      "violations": []
+    }
+  ],
+  "uncaughtExceptions": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+  ]
+}

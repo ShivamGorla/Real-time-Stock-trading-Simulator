@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "database": "stocksim_smoke_test",
+  "naturalPrices": true,
+  "tradingCalculationsChanged": false,
+  "buyPrice": 1690.39,
+  "observedPriceBeforeSell": 1690.55,
+  "sellPrice": 1690.55,
+  "quantitySold": 1,
+  "expectedRealizedPnl": 0.16,
+  "portfolioRealizedPnl": 0.16,
+  "displayedRealizedPnl": "₹0.16",
+  "sqlRealizedPnl": 0.16,
+  "sqlWalletBalance": 100000.16,
+  "uncaughtExceptions": []
+}

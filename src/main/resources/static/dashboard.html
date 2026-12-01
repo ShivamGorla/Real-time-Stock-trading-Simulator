@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131D19">
     <title>Dashboard | StockSim</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,8 +24,11 @@
         </a>
         <nav class="nav" id="site-nav" aria-label="Main">
             <a href="/dashboard.html" aria-current="page">Dashboard</a>
-            <span class="nav-soon" aria-disabled="true">Market <span class="tag-soon">Soon</span></span>
-            <span class="nav-soon" aria-disabled="true">Portfolio <span class="tag-soon">Soon</span></span>
+            <a href="/market.html">Market</a>
+            <a href="/portfolio.html">Portfolio</a>
+            <a href="/assistant.html">AI Assistant</a>
+            <a href="/account.html">Account</a>
+            <button type="button" class="btn btn-secondary nav-mobile-signout" data-logout>Sign out</button>
         </nav>
         <div class="header-actions">
             <span class="user-chip"><span class="avatar" id="user-initials" aria-hidden="true">&nbsp;</span><span class="user-name" id="user-chip-name"></span></span>
@@ -40,74 +45,127 @@
 </header>
 
 <main class="dash" id="main">
-    <div class="wrap" id="dashboard-profile">
+    <div class="wrap" id="app-shell">
+        <div id="page-alert" class="alert" role="alert" hidden></div>
+
         <div class="dash-head">
             <div>
                 <p id="greeting">Welcome back</p>
                 <h1 id="user-name"><span class="skeleton">Loading name</span></h1>
             </div>
-            <button type="button" class="btn btn-quiet" id="logout-btn-sm" hidden>Sign out</button>
+            <div class="dash-head-actions">
+                <a href="/market.html" class="btn btn-primary">Open Market</a>
+                <a href="/portfolio.html" class="btn btn-secondary">View Portfolio</a>
+            </div>
+        </div>
+
+        <div id="dash-error" class="alert alert-error" role="status" hidden></div>
+
+        <div class="dash-overview">
+            <section class="panel" aria-labelledby="balance-title">
+                <div class="panel-head">
+                    <h2 id="balance-title">Account Summary</h2>
+                    <span class="tag-soon">Virtual funds</span>
+                </div>
+                <div class="balance">
+                    <div class="balance-top">
+                        <dl class="balance-main">
+                            <dt>Total Account Equity</dt>
+                            <dd id="dash-equity" class="num"><span class="skeleton">₹1,00,000.00</span></dd>
+                        </dl>
+                        <dl class="balance-equity">
+                            <dt>Available Cash</dt>
+                            <dd id="user-balance" class="num"><span class="skeleton">₹1,00,000.00</span></dd>
+                        </dl>
+                    </div>
+                    <dl class="balance-sub">
+                        <div><dt>Invested</dt><dd id="dash-invested" class="num">—</dd></div>
+                        <div><dt>Total P&amp;L</dt><dd id="dash-pnl" class="num">—</dd></div>
+                        <div><dt>Open Positions</dt><dd id="dash-positions" class="num">—</dd></div>
+                    </dl>
+                    <div class="balance-pnl-strip">
+                        <span>Realized P&amp;L: <strong id="dash-realized" class="num">—</strong></span>
+                        <span>Unrealized P&amp;L: <strong id="dash-unrealized" class="num">—</strong></span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel" aria-labelledby="dash-quick-title">
+                <div class="panel-head"><h2 id="dash-quick-title">Explore StockSim</h2></div>
+                <div class="panel-body dash-actions-grid">
+                    <a href="/market.html" class="dash-action-card">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        <strong>Trade Market</strong>
+                        <span>Live watchlist, charts, and virtual BUY/SELL orders</span>
+                    </a>
+                    <a href="/portfolio.html" class="dash-action-card">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                        <strong>Portfolio &amp; P&amp;L</strong>
+                        <span>Track holdings, returns, and complete order history</span>
+                    </a>
+                    <a href="/assistant.html" class="dash-action-card">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        <strong>AI Assistant</strong>
+                        <span>Read-only market analysis and trade previews</span>
+                    </a>
+                    <a href="/account.html" class="dash-action-card">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <strong>Account &amp; Funds</strong>
+                        <span>Profile, security, virtual top-ups, and reports</span>
+                    </a>
+                </div>
+            </section>
         </div>
 
         <div class="dash-grid">
-            <div>
-                <section class="panel" aria-labelledby="balance-title">
-                    <div class="panel-head"><h2 id="balance-title">Account value</h2><span class="tag-soon">Virtual money</span></div>
-                    <dl class="balance">
-                        <div class="balance-main">
-                            <dt>Cash available</dt>
-                            <dd id="user-balance"><span class="skeleton">₹1,00,000.00</span></dd>
-                        </div>
-                        <div class="balance-sub">
-                            <div><dt>Invested</dt><dd>₹0.00</dd></div>
-                            <div><dt>Total profit or loss</dt><dd>₹0.00 (0.00%)</dd></div>
-                            <div><dt>Open positions</dt><dd>0</dd></div>
-                        </div>
-                    </dl>
-                </section>
-
-                <section class="panel holdings" aria-labelledby="holdings-title">
-                    <div class="panel-head"><h2 id="holdings-title">Holdings</h2></div>
+            <section class="panel" aria-labelledby="dash-holdings-title">
+                <div class="panel-head">
+                    <h2 id="dash-holdings-title">Open Positions</h2>
+                    <a href="/portfolio.html" class="btn btn-quiet btn-sm">View all</a>
+                </div>
+                <div id="dash-holdings-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Open positions preview" hidden>
                     <table class="table">
-                        <thead>
-                            <tr><th scope="col">Stock</th><th scope="col" class="r">Qty</th><th scope="col" class="r">Avg cost</th><th scope="col" class="r">P&amp;L</th></tr>
-                        </thead>
+                        <thead><tr><th scope="col">Stock</th><th scope="col" class="r">Qty</th><th scope="col" class="r">Avg Cost</th><th scope="col" class="r">Unrealized P&amp;L</th></tr></thead>
+                        <tbody id="dash-holdings-body"></tbody>
                     </table>
-                    <div class="empty">
-                        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 32h28"/><path d="M12 26V14M12 10v4M28 22v-8M28 26v-4"/><rect x="9" y="14" width="6" height="8" rx="1"/><rect x="25" y="14" width="6" height="8" rx="1"/></svg>
-                        <strong>You don't own any stocks yet</strong>
-                        <p>Buying and selling opens in the next update. Your ₹1,00,000 will be ready to use the moment it does.</p>
+                </div>
+                <div class="empty-state" id="dash-holdings-empty">
+                    <div class="empty-state-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
                     </div>
-                </section>
-            </div>
+                    <strong>No open positions yet</strong>
+                    <p>Buy shares from the simulated catalog to start tracking average cost and unrealized P&amp;L.</p>
+                    <a href="/market.html" class="btn btn-secondary btn-sm">Browse Market</a>
+                </div>
+            </section>
 
-            <div class="side-stack">
-                <section class="panel" aria-labelledby="account-title">
-                    <div class="panel-head"><h2 id="account-title">Account</h2></div>
-                    <dl class="panel-body kv">
-                        <div><dt>Username</dt><dd id="user-username"><span class="skeleton">username</span></dd></div>
-                        <div><dt>Email</dt><dd id="user-email"><span class="skeleton">email address</span></dd></div>
-                        <div><dt>Member since</dt><dd id="user-since"><span class="skeleton">date</span></dd></div>
-                    </dl>
-                </section>
-
-                <section class="panel" aria-labelledby="next-title">
-                    <div class="panel-head"><h2 id="next-title">Coming to your account</h2></div>
-                    <ul class="panel-body next-list">
-                        <li><span class="status status-build" aria-hidden="true"></span>A simulated market to browse stocks</li>
-                        <li><span class="status status-build" aria-hidden="true"></span>Buy and sell orders</li>
-                        <li><span class="status status-build" aria-hidden="true"></span>Portfolio with profit and loss</li>
-                        <li><span class="status status-plan" aria-hidden="true"></span>Trade history and price alerts</li>
-                    </ul>
-                </section>
-            </div>
+            <section class="panel" aria-labelledby="dash-orders-title">
+                <div class="panel-head">
+                    <h2 id="dash-orders-title">Recent Activity</h2>
+                    <a href="/portfolio.html" class="btn btn-quiet btn-sm">All orders</a>
+                </div>
+                <div id="dash-orders-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Recent orders preview" hidden>
+                    <table class="table">
+                        <thead><tr><th scope="col">Stock</th><th scope="col">Side</th><th scope="col" class="r">Qty</th><th scope="col" class="r">Price</th><th scope="col" class="r">Status</th></tr></thead>
+                        <tbody id="dash-orders-body"></tbody>
+                    </table>
+                </div>
+                <div class="empty-state" id="dash-orders-empty">
+                    <div class="empty-state-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    </div>
+                    <strong>No recent orders</strong>
+                    <p>Executed and pending virtual orders will appear here as soon as you place a trade.</p>
+                    <a href="/market.html" class="btn btn-secondary btn-sm">Place first order</a>
+                </div>
+            </section>
         </div>
     </div>
 </main>
 
 <footer class="site-footer">
     <div class="wrap footer-row">
-        <p style="margin:0">Simulation only. No real money or securities are involved.</p>
+        <p>Simulation only. No real money or securities are involved.</p>
         <ul class="footer-links">
             <li><a href="/privacy.html">Privacy Policy</a></li>
             <li><a href="/terms.html">Terms of Use</a></li>
@@ -115,7 +173,7 @@
     </div>
 </footer>
 
-<script src="/js/app.js"></script>
-<script src="/js/auth.js"></script>
+<script src="/js/stocksim-core.js"></script>
+<script src="/js/dashboard-summary.js"></script>
 </body>
 </html>
