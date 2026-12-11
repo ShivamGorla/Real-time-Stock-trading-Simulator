@@ -1,5 +1,8 @@
 package com.stocktrading.simulator.assistant.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.stocktrading.simulator.assistant.client.LlmClient;
 import com.stocktrading.simulator.assistant.client.exception.*;
 import com.stocktrading.simulator.assistant.client.model.*;
@@ -11,6 +14,7 @@ import com.stocktrading.simulator.assistant.tool.ToolRegistry;
 import com.stocktrading.simulator.assistant.tool.ToolResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -47,15 +51,27 @@ public class TradingAgentService {
     private final ToolRegistry toolRegistry;
     private final ConversationService conversationService;
     private final AssistantProperties properties;
+    private final ObjectMapper objectMapper;
 
     public TradingAgentService(LlmClient llmClient,
                                ToolRegistry toolRegistry,
                                ConversationService conversationService,
                                AssistantProperties properties) {
+        this(llmClient, toolRegistry, conversationService, properties,
+                new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
+    }
+
+    @Autowired
+    public TradingAgentService(LlmClient llmClient,
+                               ToolRegistry toolRegistry,
+                               ConversationService conversationService,
+                               AssistantProperties properties,
+                               ObjectMapper objectMapper) {
         this.llmClient = llmClient;
         this.toolRegistry = toolRegistry;
         this.conversationService = conversationService;
         this.properties = properties;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -101,7 +117,8 @@ public class TradingAgentService {
             List<ToolDefinition> toolDefinitions = toolRegistry.getToolDefinitions();
             List<String> executedTools = new ArrayList<>();
             List<StructuredToolData> collectedStructured = new ArrayList<>();
-            int structuredBudgetRemaining = MAX_STRUCTURED_JSON_CHARS;
+            int serializedArrayLength = 2; // "[]"
+            boolean structuredDataTruncated = false;
             int iterations = 0;
 
             while (iterations < MAX_ITERATIONS) {
@@ -195,13 +212,25 @@ public class TradingAgentService {
                         log.debug("Agent executing requested tool '{}' with id '{}'", toolName, toolCallId);
 
                         ToolResult toolResult = toolRegistry.executeTool(toolName, username, toolArgs);
-                        if (toolResult.isSuccess()
-                                && toolResult.getStructuredData() != null
-                                && collectedStructured.size() < MAX_STRUCTURED_CARDS) {
-                            int approxBytes = toolResult.getContent() != null ? toolResult.getContent().length() : 0;
-                            if (approxBytes <= structuredBudgetRemaining) {
-                                collectedStructured.add(toolResult.getStructuredData());
-                                structuredBudgetRemaining -= approxBytes;
+                        if (toolResult.isSuccess() && toolResult.getStructuredData() != null) {
+                            if (collectedStructured.size() >= MAX_STRUCTURED_CARDS) {
+                                structuredDataTruncated = true;
+                            } else {
+                                try {
+                                    String cardJson = objectMapper.writeValueAsString(toolResult.getStructuredData());
+                                    int separatorLen = collectedStructured.isEmpty() ? 0 : 1; // ','
+                                    int nextTotal = serializedArrayLength + separatorLen + cardJson.length();
+                                    if (nextTotal <= MAX_STRUCTURED_JSON_CHARS) {
+                                        collectedStructured.add(toolResult.getStructuredData());
+                                        serializedArrayLength = nextTotal;
+                                    } else {
+                                        structuredDataTruncated = true;
+                                    }
+                                } catch (JsonProcessingException ex) {
+                                    log.warn("Skipping structured data for tool '{}' due to serialization error: {}",
+                                            toolName, ex.getClass().getSimpleName());
+                                    structuredDataTruncated = true;
+                                }
                             }
                         }
                         int remainingCalls = totalCalls - idx;
@@ -219,7 +248,13 @@ public class TradingAgentService {
                     // Final text completion response
                     String replyContent = assistantMessage.getContent() != null ? assistantMessage.getContent() : "";
                     conversation.addMessage(ChatMessage.assistant(replyContent));
-                    return AgentResponse.success(conversation.getId(), replyContent, executedTools, collectedStructured);
+                    return AgentResponse.success(
+                            conversation.getId(),
+                            replyContent,
+                            executedTools,
+                            collectedStructured,
+                            structuredDataTruncated
+                    );
                 }
             }
 

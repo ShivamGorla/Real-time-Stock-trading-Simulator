@@ -607,7 +607,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var hList = Array.isArray(d.holdings) ? d.holdings : [];
             var hBadges = [makeBadge('Server-verified', 'fin-badge-verified')];
             if (item.truncated && item.totalCount) hBadges.push(makeBadge('Showing ' + hList.length + ' of ' + item.totalCount));
-            card.appendChild(makeCardHeader('Open Holdings', hBadges, formatTimestamp(item.capturedAt)));
+            card.appendChild(makeCardHeader('Holdings', hBadges, formatTimestamp(item.capturedAt)));
             if (!hList.length) {
                 var emptyH = document.createElement('p');
                 emptyH.className = 'fin-card-note';
@@ -663,7 +663,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!oList.length) {
                 var emptyO = document.createElement('p');
                 emptyO.className = 'fin-card-note';
-                emptyO.textContent = 'No orders recorded.';
+                emptyO.textContent = 'No orders found for this selection.';
                 card.appendChild(emptyO);
                 return card;
             }
@@ -711,7 +711,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return null;
     }
 
-    function appendBubble(role, text, toolsUsed, structuredData) {
+    function appendBubble(role, text, toolsUsed, structuredData, structuredDataTruncated) {
         var shouldScroll = role === 'user' || isNearBottom();
         if (!hasMessages) {
             hasMessages = true;
@@ -801,11 +801,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
                 if (cardsStack.childNodes.length > 0) {
                     wrap.appendChild(cardsStack);
+                    if (structuredDataTruncated) {
+                        var truncNotice = document.createElement('p');
+                        truncNotice.className = 'fin-card-note';
+                        truncNotice.textContent = 'Additional structured financial cards were omitted due to response size limits.';
+                        wrap.appendChild(truncNotice);
+                    }
                     var commentaryLabel = document.createElement('p');
                     commentaryLabel.className = 'fin-commentary-label';
                     commentaryLabel.textContent = 'AI Commentary · Educational only';
                     wrap.appendChild(commentaryLabel);
                 }
+            } else if (structuredDataTruncated) {
+                var omittedOnly = document.createElement('p');
+                omittedOnly.className = 'fin-card-note';
+                omittedOnly.textContent = 'Structured financial cards were omitted due to response size limits.';
+                wrap.appendChild(omittedOnly);
             }
             appendFormattedText(body, text);
         }
@@ -915,7 +926,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (r.body.conversationId) {
                 conversationId = r.body.conversationId;
             }
-            appendBubble('assistant', r.body.message || '', r.body.toolsUsed, r.body.structuredData);
+            appendBubble('assistant', r.body.message || '', r.body.toolsUsed, r.body.structuredData, Boolean(r.body.structuredDataTruncated));
         }).catch(function (err) {
             if (err && err.name === 'AbortError') {
                 showError('The AI request timed out after 60 seconds. Please try again.');

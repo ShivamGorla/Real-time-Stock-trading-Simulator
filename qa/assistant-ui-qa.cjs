@@ -52,6 +52,20 @@ async function main() {
             if (mode === 'unauth') return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
             if (mode === 'disabled') return route.fulfill({ status: 503, json: { error: 'ASSISTANT_DISABLED', message: 'Disabled.' } });
             if (mode === 'empty') return route.fulfill({ json: { success: false, error: 'EMPTY_RESPONSE', message: 'Empty.' } });
+            if (mode === 'empty_orders_and_truncated') {
+                return route.fulfill({
+                    json: {
+                        success: true,
+                        conversationId: 'conv-empty-orders',
+                        toolsUsed: ['get_order_history'],
+                        structuredData: [
+                            { tool: 'get_order_history', kind: 'ORDER_HISTORY', capturedAt: '2026-12-11T10:00:00Z', data: { orders: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } }
+                        ],
+                        structuredDataTruncated: true,
+                        message: 'No matching orders in that page.'
+                    }
+                });
+            }
             if (mode === 'long_tables') {
                 const holdings = Array.from({ length: 20 }, (_, i) => ({
                     symbol: 'SYM' + (i + 1), companyName: 'Company ' + (i + 1), quantity: i + 1,
@@ -171,8 +185,17 @@ async function main() {
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelectorAll('.chat-bubble-assistant').length === 2);
     assert.equal(await page.locator('.fin-card[data-kind="HOLDINGS"] tbody tr').count(), 20);
+    assert.equal(await page.locator('.fin-card[data-kind="HOLDINGS"] .fin-card-title').textContent(), 'Holdings');
     assert.equal(await page.locator('.fin-card[data-kind="ORDER_HISTORY"] tbody tr').count(), 20);
     await page.screenshot({ path: path.join(shotDir, 'assistant-tables-light-1440.png') });
+
+    // Empty filtered/paginated order history + structuredDataTruncated notice
+    mode = 'empty_orders_and_truncated';
+    await page.locator('#assistant-input').fill('Check empty page');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelectorAll('.chat-bubble-assistant').length === 3);
+    assert((await page.locator('.chat-bubble-assistant').nth(2).textContent()).includes('No orders found for this selection.'));
+    assert((await page.locator('.chat-bubble-assistant').nth(2).textContent()).includes('omitted due to response size limits'));
 
     // Dark theme + responsive widths
     await page.locator('[data-theme-toggle]').click();

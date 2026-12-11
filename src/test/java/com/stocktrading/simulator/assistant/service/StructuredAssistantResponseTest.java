@@ -1,10 +1,14 @@
 package com.stocktrading.simulator.assistant.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stocktrading.simulator.assistant.client.LlmClient;
 import com.stocktrading.simulator.assistant.client.model.*;
 import com.stocktrading.simulator.assistant.config.AssistantProperties;
 import com.stocktrading.simulator.assistant.model.AgentResponse;
 import com.stocktrading.simulator.assistant.model.StructuredToolData;
+import com.stocktrading.simulator.assistant.tool.AssistantTool;
+import com.stocktrading.simulator.assistant.tool.ToolRegistry;
+import com.stocktrading.simulator.assistant.tool.ToolResult;
 import com.stocktrading.simulator.dto.OrderRequest;
 import com.stocktrading.simulator.dto.OrderResponse;
 import com.stocktrading.simulator.dto.RegisterRequest;
@@ -26,11 +30,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -62,6 +68,7 @@ class StructuredAssistantResponseTest {
     @Autowired private TradeRepository tradeRepository;
     @Autowired private StockPriceHistoryRepository historyRepository;
     @Autowired private StockRepository stockRepository;
+    @Autowired private ObjectMapper objectMapper;
 
     @MockitoBean
     private LlmClient llmClient;
@@ -230,24 +237,68 @@ class StructuredAssistantResponseTest {
     }
 
     @Test
-    void structuredJsonCharacterBudgetCapsCardsBeforeMaxCardCount() {
-        for (int i = 0; i < 50; i++) {
-            orderService.createBuyOrder("alice", new OrderRequest(UUID.randomUUID().toString(), "INFY", 1));
-        }
+    void structuredJsonCharacterBudgetEnforcedOnActualSerializedArray() throws Exception {
+        // Test 1: Large LLM-facing payload (40,000 chars) + small structured card -> MUST be included!
+        ToolRegistry customRegistry = new ToolRegistry(List.of(new AssistantTool() {
+            @Override public String getName() { return "synthetic_tool"; }
+            @Override public String getDescription() { return "Synthetic"; }
+            @Override public ToolDefinition getToolDefinition() { return new ToolDefinition("synthetic_tool", "Synthetic", java.util.Map.of("type", "object")); }
+            @Override public ToolResult execute(String username, String argumentsJson) {
+                if (argumentsJson != null && argumentsJson.contains("oversized")) {
+                    String huge = "X".repeat(TradingAgentService.MAX_STRUCTURED_JSON_CHARS + 100);
+                    return ToolResult.success("{}", StructuredToolData.of(
+                            "synthetic_tool", StructuredToolData.Kind.WALLET_BALANCE, Instant.now(),
+                            new StructuredToolData.WalletSnapshot(new BigDecimal("100.00"), "INR", huge)));
+                }
+                if (argumentsJson != null && argumentsJson.contains("large_llm_small_card")) {
+                    String hugeLlm = "{\"blob\":\"" + "L".repeat(40_000) + "\"}";
+                    return ToolResult.success(hugeLlm, StructuredToolData.of(
+                            "synthetic_tool", StructuredToolData.Kind.WALLET_BALANCE, Instant.now(),
+                            new StructuredToolData.WalletSnapshot(new BigDecimal("1234.56"), "INR", "2026-12-11T10:00:00Z")));
+                }
+                // Medium ~11,000-char card so 2 fit (<=32,768) and 3rd overflows (>32,768)
+                String pad = "P".repeat(10_800);
+                return ToolResult.success("{}", StructuredToolData.of(
+                        "synthetic_tool", StructuredToolData.Kind.WALLET_BALANCE, Instant.now(),
+                        new StructuredToolData.WalletSnapshot(new BigDecimal("500.00"), "INR", pad)));
+            }
+        }));
+        TradingAgentService isolatedAgent = new TradingAgentService(
+                llmClient, customRegistry, conversationService, assistantProperties, objectMapper);
 
+        // 1) Large LLM payload + small structured card -> accepted, not truncated
+        when(llmClient.chatCompletion(any()))
+                .thenReturn(toolTurn(tc("s1", "synthetic_tool", "{\"mode\":\"large_llm_small_card\"}")))
+                .thenReturn(textTurn("Ok"));
+        AgentResponse smallCardResp = isolatedAgent.processUserMessage("alice", "Small card", null);
+        assertThat(smallCardResp.getStructuredData()).hasSize(1);
+        assertThat(smallCardResp.getStructuredDataTruncated()).isNull();
+
+        // 2) Single oversized card (>32768) -> excluded and marked truncated
+        reset(llmClient);
+        when(llmClient.isEnabled()).thenReturn(true);
+        when(llmClient.chatCompletion(any()))
+                .thenReturn(toolTurn(tc("s2", "synthetic_tool", "{\"mode\":\"oversized\"}")))
+                .thenReturn(textTurn("Ok"));
+        AgentResponse oversizedResp = isolatedAgent.processUserMessage("alice", "Oversized", null);
+        assertThat(oversizedResp.getStructuredData()).isNull();
+        assertThat(oversizedResp.getStructuredDataTruncated()).isTrue();
+
+        // 3) Multiple cards across iterations: 2 cards just below 32768 fit; 3rd exceeds and is omitted
+        reset(llmClient);
+        when(llmClient.isEnabled()).thenReturn(true);
         when(llmClient.chatCompletion(any()))
                 .thenReturn(toolTurn(
-                        tc("b1", "get_order_history", "{\"page\":0,\"size\":50}"),
-                        tc("b2", "get_order_history", "{\"page\":0,\"size\":50}"),
-                        tc("b3", "get_order_history", "{\"page\":0,\"size\":50}")
+                        tc("m1", "synthetic_tool", "{\"mode\":\"med\"}"),
+                        tc("m2", "synthetic_tool", "{\"mode\":\"med\"}")
                 ))
-                .thenReturn(textTurn("Budget checked."));
-
-        AgentResponse resp = tradingAgentService.processUserMessage("alice", "Large history budget test", null);
-        assertThat(resp.isSuccess()).isTrue();
-        assertThat(resp.getToolsUsed()).hasSize(3);
-        // 3 calls < MAX_STRUCTURED_CARDS (8), yet > MAX_STRUCTURED_JSON_CHARS (32768), so fewer than 3 cards fit.
-        assertThat(resp.getStructuredData().size()).isBetween(1, 2);
+                .thenReturn(toolTurn(tc("m3", "synthetic_tool", "{\"mode\":\"med\"}")))
+                .thenReturn(textTurn("Ok"));
+        AgentResponse multiResp = isolatedAgent.processUserMessage("alice", "Multi budget", null);
+        assertThat(multiResp.getStructuredData()).hasSize(2);
+        assertThat(multiResp.getStructuredDataTruncated()).isTrue();
+        String serializedArray = objectMapper.writeValueAsString(multiResp.getStructuredData());
+        assertThat(serializedArray.length()).isLessThanOrEqualTo(TradingAgentService.MAX_STRUCTURED_JSON_CHARS);
     }
 
     @Test
