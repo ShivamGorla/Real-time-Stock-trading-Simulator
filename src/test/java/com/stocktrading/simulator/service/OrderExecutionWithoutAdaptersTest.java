@@ -51,6 +51,9 @@ class OrderExecutionWithoutAdaptersTest {
     @Autowired
     private OrderService orderService;
 
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     private OrderExecutionService orderExecutionServiceWithoutAdapters;
 
     private User testUser;
@@ -88,7 +91,8 @@ class OrderExecutionWithoutAdaptersTest {
 
         // When execution is attempted against service without adapter beans registered
         assertThrows(SettlementUnavailableException.class, () ->
-                orderExecutionServiceWithoutAdapters.executeOrder(createdOrder.getId(), "testuser")
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> orderExecutionServiceWithoutAdapters.executeOrder(createdOrder.getId(), "testuser"))
         );
 
         // Verify order remains strictly PENDING

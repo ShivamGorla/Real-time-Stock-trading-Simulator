@@ -67,6 +67,11 @@ public class Order {
     private OrderStatus status;
 
     @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(name = "execution_intent", nullable = false, length = 24)
+    private OrderExecutionIntent executionIntent = OrderExecutionIntent.LEGACY_UNKNOWN;
+
+    @NotNull
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -87,6 +92,18 @@ public class Order {
                  BigDecimal quotedPrice,
                  BigDecimal totalQuotedAmount,
                  Instant createdAt) {
+        this(clientOrderId, user, stock, side, quantity, quotedPrice, totalQuotedAmount, createdAt, OrderExecutionIntent.LEGACY_UNKNOWN);
+    }
+
+    public Order(String clientOrderId,
+                 User user,
+                 Stock stock,
+                 OrderSide side,
+                 Integer quantity,
+                 BigDecimal quotedPrice,
+                 BigDecimal totalQuotedAmount,
+                 Instant createdAt,
+                 OrderExecutionIntent executionIntent) {
         this.clientOrderId = clientOrderId != null ? clientOrderId.trim() : null;
         this.user = user;
         this.stock = stock;
@@ -95,6 +112,7 @@ public class Order {
         this.quotedPrice = quotedPrice;
         this.totalQuotedAmount = totalQuotedAmount;
         this.status = OrderStatus.PENDING;
+        this.executionIntent = executionIntent != null ? executionIntent : OrderExecutionIntent.LEGACY_UNKNOWN;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
         this.executedAt = null;
         this.executionPrice = null;
@@ -124,6 +142,7 @@ public class Order {
     public BigDecimal getExecutionPrice() { return executionPrice; }
     public BigDecimal getTotalQuotedAmount() { return totalQuotedAmount; }
     public OrderStatus getStatus() { return status; }
+    public OrderExecutionIntent getExecutionIntent() { return executionIntent; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getExecutedAt() { return executedAt; }
     public Long getVersion() { return version; }

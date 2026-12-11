@@ -326,7 +326,7 @@
             return [...bytes].map((byte, i) => [4, 6, 8, 10].includes(i) ? '-' + byte.toString(16).padStart(2, '0') : byte.toString(16).padStart(2, '0')).join('');
         }
 
-        async function reconcilePending() {
+        async function reconcilePending(allowPendingRetry) {
             if (!state.pending) return false;
             const pendingId = state.pending.id;
             const orders = await StockSim.request('/api/orders');
@@ -335,10 +335,19 @@
                 renderOrders();
                 const found = orders.find(o => o.clientOrderId === pendingId);
                 if (found) {
-                    feedback(`${found.side} ${found.quantity} ${found.symbol}: order ${found.status}. No duplicate submitted.`, found.status === 'EXECUTED');
-                    if (state.pending?.id === pendingId) savePending(null);
-                    await refreshSettledAccounts();
-                    return true;
+                    if (found.status === 'EXECUTED' || found.status === 'REJECTED' || found.status === 'CANCELLED') {
+                        feedback(`${found.side} ${found.quantity} ${found.symbol}: order ${found.status}. No duplicate submitted.`, found.status === 'EXECUTED');
+                        if (state.pending?.id === pendingId) savePending(null);
+                        if (ids.orderRetry) ids.orderRetry.hidden = true;
+                        await refreshSettledAccounts();
+                        return true;
+                    }
+                    if (found.status === 'PENDING') {
+                        if (allowPendingRetry) return false;
+                        feedback(`${found.side} ${found.quantity} ${found.symbol}: order is PENDING. Click Retry to resume or check status.`, false);
+                        if (ids.orderRetry) ids.orderRetry.hidden = false;
+                        return true;
+                    }
                 }
             }
             return false;
@@ -356,27 +365,43 @@
             updateEstimate();
             if (ids.orderRetry) ids.orderRetry.hidden = true;
             feedback('Submitting your simulated order…', true);
+            let hadExistingPending = Boolean(state.pending);
             try {
                 const fingerprint = `${details.side}|${details.symbol}|${details.quantity}`;
                 if (state.pending && state.pending.fingerprint !== fingerprint) {
-                    if (await reconcilePending()) {
-                        feedback('Previous order was reconciled. Review the new order and submit again.', true);
+                    if (await reconcilePending(false)) {
+                        feedback('Previous order status reconciled. Review and submit your new order.', true);
                         return;
                     }
                     throw new Error('A previous order is unresolved. Restore its details and retry before changing your order.');
                 }
-                if (state.pending && await reconcilePending()) return;
+                if (state.pending && await reconcilePending(true)) return;
                 if (!state.pending) savePending({ id: generateUUID(), fingerprint });
                 const result = await StockSim.request(details.side === 'BUY' ? '/api/orders/buy' : '/api/orders/sell', {
                     method: 'POST',
                     body: JSON.stringify({ clientOrderId: state.pending.id, symbol: details.symbol, quantity: details.quantity })
                 });
                 if (!result || !result.status) throw new Error('Order status was not returned. Check previous order before retrying.');
-                savePending(null);
-                feedback(`${details.side} ${details.quantity} ${details.symbol}: ${result.status}. ${result.status === 'EXECUTED' ? 'Portfolio updated.' : 'Order created; check status before assuming execution.'}`, true);
+                if (result.status === 'EXECUTED') {
+                    savePending(null);
+                    feedback(`${details.side} ${details.quantity} ${details.symbol}: EXECUTED. Portfolio updated.`, true);
+                } else if (result.status === 'REJECTED') {
+                    savePending(null);
+                    feedback(`${details.side} ${details.quantity} ${details.symbol}: REJECTED.`, false);
+                } else {
+                    savePending(null);
+                    feedback(`${details.side} ${details.quantity} ${details.symbol}: ${result.status}. Order recorded; check status for execution.`, true);
+                }
                 await Promise.allSettled([refreshSettledAccounts(), loadStocks(true)]);
             } catch (err) {
-                if ([400, 401, 403, 404].includes(err.status)) savePending(null);
+                const isServerRejected = Boolean(err.body && err.body.status === 'REJECTED');
+                const isInitialValidationReject = !hadExistingPending && (err.status === 400 || err.status === 404);
+                if (isServerRejected || isInitialValidationReject) {
+                    savePending(null);
+                    if (isServerRejected) {
+                        await Promise.allSettled([refreshSettledAccounts(), loadStocks(true)]);
+                    }
+                }
                 feedback(err.message || 'Could not confirm the order. Review recent orders before trying again.', false);
                 if (ids.orderRetry) ids.orderRetry.hidden = !state.pending;
             } finally {

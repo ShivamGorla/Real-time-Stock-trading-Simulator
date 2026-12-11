@@ -74,7 +74,7 @@ public class JpaHoldingsAdapter implements HoldingsPort {
 
         Holding holding = holdingRepository.findByUserIdAndStockIdForUpdate(userId, stock.getId())
             .orElseThrow(() -> new InsufficientHoldingException(
-                "No shares held for stock: " + symbol + " by user: " + userId
+                "No shares held for stock: " + symbol.toUpperCase()
             ));
 
         if (holding.getQuantity() < quantity) {

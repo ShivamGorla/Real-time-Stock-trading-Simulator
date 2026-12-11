@@ -40,6 +40,7 @@ StockSim.request = function (url, options) {
                     if (res.status === 403) msg = 'Request denied. Refresh the page and try again.';
                     var err = new Error(msg);
                     err.status = res.status;
+                    err.body = body;
                     throw err;
                 }
                 if (t && body === null) {

@@ -3,6 +3,11 @@ package com.stocktrading.simulator.service;
 import com.stocktrading.simulator.dto.OrderRequest;
 import com.stocktrading.simulator.dto.OrderResponse;
 import com.stocktrading.simulator.exception.DuplicateOrderException;
+import com.stocktrading.simulator.exception.InsufficientBalanceException;
+import com.stocktrading.simulator.exception.InsufficientFundsException;
+import com.stocktrading.simulator.exception.InsufficientHoldingException;
+import com.stocktrading.simulator.exception.InsufficientSharesException;
+import com.stocktrading.simulator.exception.OrderRejectedException;
 import com.stocktrading.simulator.exception.ResourceNotFoundException;
 import com.stocktrading.simulator.model.*;
 import com.stocktrading.simulator.repository.OrderRepository;
@@ -73,78 +78,166 @@ public class OrderService {
         }
 
         // Phase 1: Validate, create, and commit PENDING order in its own transaction
-        Order savedOrder = transactionTemplate.execute(status -> {
-            User user = userRepository.findByUsername(username.trim())
-                    .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
+        Order savedOrder;
+        String trimmedUsername = username.trim();
+        String clientOrderId = request.getClientOrderId() != null ? request.getClientOrderId().trim() : "";
+        String symbol = request.getSymbol() != null ? request.getSymbol().trim() : "";
+        Integer quantity = request.getQuantity();
+        try {
+            savedOrder = transactionTemplate.execute(status -> {
+                User user = userRepository.findByUsername(trimmedUsername)
+                        .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
 
-            String clientOrderId = request.getClientOrderId() != null ? request.getClientOrderId().trim() : "";
-            if (clientOrderId.isEmpty()) {
-                throw new IllegalArgumentException("Client order ID is required");
-            }
-            try {
-                UUID.fromString(clientOrderId);
-            } catch (IllegalArgumentException ex) {
-                throw new IllegalArgumentException("Client order ID must be a valid UUID: " + clientOrderId);
-            }
+                if (clientOrderId.isEmpty()) {
+                    throw new IllegalArgumentException("Client order ID is required");
+                }
+                try {
+                    UUID.fromString(clientOrderId);
+                } catch (IllegalArgumentException ex) {
+                    throw new IllegalArgumentException("Client order ID must be a valid UUID: " + clientOrderId);
+                }
 
-            // Idempotency check: Reject duplicate submission for this user
-            if (orderRepository.existsByUserAndClientOrderId(user, clientOrderId)) {
-                throw new DuplicateOrderException("An order with clientOrderId '" + clientOrderId + "' already exists for this user");
-            }
+                if (symbol.isEmpty()) {
+                    throw new IllegalArgumentException("Stock symbol is required");
+                }
 
-            Integer quantity = request.getQuantity();
-            if (quantity == null || quantity <= 0) {
-                throw new IllegalArgumentException("Quantity must be greater than zero");
-            }
-            if (quantity > maxQuantity) {
-                throw new IllegalArgumentException("Quantity exceeds maximum allowed limit of " + maxQuantity + " shares");
-            }
+                if (quantity == null || quantity <= 0) {
+                    throw new IllegalArgumentException("Quantity must be greater than zero");
+                }
+                if (quantity > maxQuantity) {
+                    throw new IllegalArgumentException("Quantity exceeds maximum allowed limit of " + maxQuantity + " shares");
+                }
 
-            String symbol = request.getSymbol() != null ? request.getSymbol().trim() : "";
-            if (symbol.isEmpty()) {
-                throw new IllegalArgumentException("Stock symbol is required");
-            }
+                // Idempotency check: look up existing order for this user & clientOrderId
+                Order existing = orderRepository.findByUserAndClientOrderId(user, clientOrderId).orElse(null);
+                if (existing != null) {
+                    validateReplayParameters(existing, side, symbol, quantity, clientOrderId);
+                    return existing;
+                }
 
-            Stock stock = stockRepository.findBySymbolIgnoreCase(symbol)
-                    .orElseThrow(() -> new ResourceNotFoundException("Stock with symbol '" + symbol.toUpperCase() + "' not found"));
+                Stock stock = stockRepository.findBySymbolIgnoreCase(symbol)
+                        .orElseThrow(() -> new ResourceNotFoundException("Stock with symbol '" + symbol.toUpperCase() + "' not found"));
 
-            // Capture server-determined quoted price snapshot (never trust client)
-            BigDecimal quotedPrice = stock.getCurrentPrice().setScale(2, RoundingMode.HALF_UP);
-            BigDecimal totalQuotedAmount = quotedPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
+                // Capture server-determined quoted price snapshot (never trust client)
+                BigDecimal quotedPrice = stock.getCurrentPrice().setScale(2, RoundingMode.HALF_UP);
+                BigDecimal totalQuotedAmount = quotedPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
 
-            if (totalQuotedAmount.compareTo(MAX_TOTAL_AMOUNT) > 0) {
-                throw new IllegalArgumentException("Total order amount exceeds allowed monetary system limits");
-            }
+                if (totalQuotedAmount.compareTo(MAX_TOTAL_AMOUNT) > 0) {
+                    throw new IllegalArgumentException("Total order amount exceeds allowed monetary system limits");
+                }
 
-            Order order = new Order(
-                    clientOrderId,
-                    user,
-                    stock,
-                    side,
-                    quantity,
-                    quotedPrice,
-                    totalQuotedAmount,
-                    Instant.now()
-            );
+                OrderExecutionIntent intent = autoExecute
+                        ? OrderExecutionIntent.AUTO_RECOVERABLE
+                        : OrderExecutionIntent.MANUAL;
 
-            try {
+                Order order = new Order(
+                        clientOrderId,
+                        user,
+                        stock,
+                        side,
+                        quantity,
+                        quotedPrice,
+                        totalQuotedAmount,
+                        Instant.now(),
+                        intent
+                );
+
                 return orderRepository.saveAndFlush(order);
-            } catch (DataIntegrityViolationException ex) {
-                if (isDuplicateClientOrderException(ex)) {
-                    // Concurrent submission with the same clientOrderId caught by database unique constraint
+            });
+        } catch (DataIntegrityViolationException ex) {
+            if (isDuplicateClientOrderException(ex)) {
+                Order winner = transactionTemplate.execute(status -> {
+                    Order found = userRepository.findByUsername(trimmedUsername)
+                            .flatMap(u -> orderRepository.findByUserAndClientOrderId(u, clientOrderId))
+                            .orElse(null);
+                    if (found != null) {
+                        validateReplayParameters(found, side, symbol, quantity, clientOrderId);
+                        found.getUser().getUsername();
+                        found.getStock().getCompanyName();
+                    }
+                    return found;
+                });
+                if (winner != null) {
+                    savedOrder = winner;
+                } else {
                     throw new DuplicateOrderException("An order with clientOrderId '" + clientOrderId + "' was concurrently submitted");
+                }
+            } else {
+                throw ex;
+            }
+        }
+
+        // Phase 2: Inspect persisted status and settle if eligible.
+        if (savedOrder.getStatus() == OrderStatus.EXECUTED) {
+            return new OrderResponse(savedOrder);
+        }
+        if (savedOrder.getStatus() == OrderStatus.REJECTED) {
+            throw new OrderRejectedException(
+                    "Order was previously rejected; submit a new order to try again",
+                    savedOrder.getId(),
+                    savedOrder.getClientOrderId()
+            );
+        }
+        if (savedOrder.getStatus() == OrderStatus.CANCELLED) {
+            throw new IllegalStateException("Order with id " + savedOrder.getId() + " is CANCELLED");
+        }
+
+        if (savedOrder.getExecutionIntent() == OrderExecutionIntent.MANUAL) {
+            return new OrderResponse(savedOrder);
+        }
+        if (savedOrder.getExecutionIntent() == OrderExecutionIntent.LEGACY_UNKNOWN) {
+            throw new IllegalStateException(
+                    "Historical pending order requires manual review; automatic recovery is disabled"
+            );
+        }
+
+        if (autoExecute && orderExecutionService.isSettlementAvailable()) {
+            try {
+                return orderExecutionService.executeOrder(savedOrder.getId(), username);
+            } catch (InsufficientFundsException | InsufficientBalanceException
+                     | InsufficientSharesException ex) {
+                return handleDeterministicRejection(savedOrder.getId(), savedOrder.getClientOrderId(), ex.getMessage());
+            } catch (IllegalStateException ex) {
+                Order current = orderRepository.findByIdWithDetails(savedOrder.getId()).orElse(null);
+                if (current != null && current.getStatus() == OrderStatus.EXECUTED) {
+                    return new OrderResponse(current);
+                }
+                if (current != null && current.getStatus() == OrderStatus.REJECTED) {
+                    throw new OrderRejectedException(
+                            "Order was previously rejected; submit a new order to try again",
+                            current.getId(),
+                            current.getClientOrderId()
+                    );
                 }
                 throw ex;
             }
-        });
-
-        // Phase 2: If automatic execution is enabled AND concrete settlement adapters are available,
-        // execute settlement in a dedicated transaction via OrderExecutionService (avoiding self-invocation).
-        if (autoExecute && orderExecutionService.isSettlementAvailable()) {
-            return orderExecutionService.executeOrder(savedOrder.getId(), username);
         }
 
         return new OrderResponse(savedOrder);
+    }
+
+    private void validateReplayParameters(Order existing, OrderSide side, String symbol, Integer quantity, String clientOrderId) {
+        if (existing.getSide() != side
+                || !existing.getStock().getSymbol().equalsIgnoreCase(symbol)
+                || !existing.getQuantity().equals(quantity)) {
+            throw new DuplicateOrderException(
+                    "An order with clientOrderId '" + clientOrderId + "' already exists with different parameters"
+            );
+        }
+    }
+
+    private OrderResponse handleDeterministicRejection(Long orderId, String clientOrderId, String reason) {
+        Order outcome = transactionTemplate.execute(status -> {
+            int updated = orderRepository.updateStatusIfCurrent(orderId, OrderStatus.PENDING, OrderStatus.REJECTED);
+            if (updated == 0) {
+                return orderRepository.findByIdWithDetails(orderId).orElse(null);
+            }
+            return null;
+        });
+        if (outcome != null && outcome.getStatus() == OrderStatus.EXECUTED) {
+            return new OrderResponse(outcome);
+        }
+        throw new OrderRejectedException(reason, orderId, clientOrderId);
     }
 
     @Transactional(readOnly = true)

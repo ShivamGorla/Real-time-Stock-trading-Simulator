@@ -78,7 +78,11 @@ async function main() {
         if (pathname.startsWith('/api/orders/')) {
             await delay(100);
             if (orderFailure === 'network') return route.abort();
-            if (orderFailure === '422') return route.fulfill({ status: 422, json: { error: 'Insufficient funds' } });
+            if (orderFailure === '401') return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (orderFailure === '403') return route.fulfill({ status: 403, json: { error: 'Invalid CSRF token' } });
+            if (orderFailure === '503') return route.fulfill({ status: 503, json: { error: 'Database lock timeout. Please retry.' } });
+            if (orderFailure === 'generic_422') return route.fulfill({ status: 422, json: { error: 'Unconfirmed 422 response' } });
+            if (orderFailure === '422') return route.fulfill({ status: 422, json: { error: 'Insufficient funds', status: 'REJECTED', orderId: 99, clientOrderId: body.clientOrderId } });
             const order = { id: orders.length + 1, ...body, side: pathname.endsWith('buy') ? 'BUY' : 'SELL', status: 'EXECUTED', executionPrice: 1500, createdAt: new Date().toISOString() };
             orders.push(order);
             if (tradeUpdatesPortfolio) portfolio = { ...portfolio, walletBalance: 95000 };
@@ -215,18 +219,33 @@ async function main() {
         assert.deepEqual(Object.keys(posts[0].body).sort(), ['clientOrderId', 'quantity', 'symbol']);
     });
 
-    await test('Market: 422 preserves pending UUID over reload and reconciles without resubmission', async () => {
+    await test('Market: 422 rejection clears pending UUID and hides retry button', async () => {
         await marketReady(); orderFailure = '422'; page.once('dialog', dialog => dialog.accept()); await page.locator('#trade-order-submit').click();
-        await page.locator('#trade-order-reconcile').waitFor({ state: 'visible' });
-        const pending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('stocksim.pendingOrder.900001')));
-        assert(pending.id); await page.reload(); await marketReady();
-        assert(await page.locator('#trade-order-reconcile').isVisible());
-        const count = calls.filter(c => c.pathname === '/api/orders/buy').length;
-        orders.push({ id: 2, clientOrderId: pending.id, side: 'BUY', symbol: 'INFY', quantity: 1, status: 'PENDING', quotedPrice: 1500, createdAt: new Date().toISOString() });
-        await page.locator('#trade-order-reconcile').click();
-        await page.locator('#trade-order-reconcile').waitFor({ state: 'hidden' });
-        assert.equal(calls.filter(c => c.pathname === '/api/orders/buy').length, count);
+        await page.waitForFunction(() => document.getElementById('trade-order-feedback')?.textContent.includes('Insufficient'));
+        assert.equal(await page.locator('#trade-order-reconcile').isVisible(), false);
         assert.equal(await page.evaluate(() => sessionStorage.getItem('stocksim.pendingOrder.900001')), null);
+        await page.reload(); await marketReady();
+        assert.equal(await page.locator('#trade-order-reconcile').isVisible(), false);
+        // Generic 422 without confirmed REJECTED status, 503, and 401/403 during recovery retain clientOrderId
+        for (const errMode of ['generic_422', '503']) {
+            orderFailure = errMode; page.once('dialog', dialog => dialog.accept()); await page.locator('#trade-order-submit').click();
+            await page.locator('#trade-order-reconcile').waitFor({ state: 'visible' });
+            const p = await page.evaluate(() => JSON.parse(sessionStorage.getItem('stocksim.pendingOrder.900001')));
+            assert(p && p.id);
+            if (errMode === '503') {
+                for (const authErr of ['401', '403']) {
+                    orderFailure = authErr;
+                    page.once('dialog', dialog => dialog.accept());
+                    await page.locator('#trade-order-submit').click();
+                    await page.waitForFunction(() => !document.getElementById('trade-order-submit').disabled);
+                    const stillPending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('stocksim.pendingOrder.900001')));
+                    assert.equal(stillPending?.id, p.id, 'Auth/CSRF failure during recovery must not discard clientOrderId');
+                }
+            }
+            orders.push({ id: orders.length + 1, clientOrderId: p.id, side: 'BUY', symbol: 'INFY', quantity: 1, status: 'EXECUTED', executionPrice: 1500, createdAt: new Date().toISOString() });
+            await page.locator('#trade-order-reconcile').click();
+            await page.locator('#trade-order-reconcile').waitFor({ state: 'hidden' });
+        }
         orderFailure = null;
     });
 

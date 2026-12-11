@@ -2,9 +2,9 @@ package com.stocktrading.simulator.service;
 
 import com.stocktrading.simulator.dto.OrderRequest;
 import com.stocktrading.simulator.dto.OrderResponse;
-import com.stocktrading.simulator.exception.DuplicateOrderException;
 import com.stocktrading.simulator.exception.InsufficientFundsException;
 import com.stocktrading.simulator.exception.InsufficientSharesException;
+import com.stocktrading.simulator.exception.OrderRejectedException;
 import com.stocktrading.simulator.model.*;
 import com.stocktrading.simulator.port.HoldingsPort;
 import com.stocktrading.simulator.port.WalletPort;
@@ -159,14 +159,13 @@ class OrderAutoExecutionTest {
         String clientOrderId = UUID.randomUUID().toString();
         OrderRequest request = new OrderRequest(clientOrderId, "TCS", 100);
 
-        // Throws InsufficientFundsException directly to caller (HTTP 422)
-        assertThrows(InsufficientFundsException.class, () ->
+        // Throws OrderRejectedException (HTTP 422) and transitions order to REJECTED
+        assertThrows(OrderRejectedException.class, () ->
                 orderService.createBuyOrder("autotrader", request)
         );
 
-        // Verify order remained in database as PENDING (from Phase 1 commit)
         Order savedOrder = orderRepository.findByUserAndClientOrderId(testUser, clientOrderId).orElseThrow();
-        assertEquals(OrderStatus.PENDING, savedOrder.getStatus());
+        assertEquals(OrderStatus.REJECTED, savedOrder.getStatus());
         assertNull(savedOrder.getExecutionPrice());
         assertNull(savedOrder.getExecutedAt());
 
@@ -183,12 +182,12 @@ class OrderAutoExecutionTest {
         String clientOrderId = UUID.randomUUID().toString();
         OrderRequest request = new OrderRequest(clientOrderId, "TCS", 50);
 
-        assertThrows(InsufficientSharesException.class, () ->
+        assertThrows(OrderRejectedException.class, () ->
                 orderService.createSellOrder("autotrader", request)
         );
 
         Order savedOrder = orderRepository.findByUserAndClientOrderId(testUser, clientOrderId).orElseThrow();
-        assertEquals(OrderStatus.PENDING, savedOrder.getStatus());
+        assertEquals(OrderStatus.REJECTED, savedOrder.getStatus());
 
         verify(walletPort, never()).creditFunds(anyLong(), any(BigDecimal.class), anyLong(), anyString());
         assertEquals(0, tradeRepository.count());
@@ -203,11 +202,11 @@ class OrderAutoExecutionTest {
         OrderResponse response1 = orderService.createBuyOrder("autotrader", request1);
         assertEquals(OrderStatus.EXECUTED, response1.getStatus());
 
-        // Duplicate submission with the same clientOrderId
+        // Same-key replay with identical parameters returns original EXECUTED outcome without duplicate settlement
         OrderRequest request2 = new OrderRequest(clientOrderId, "TCS", 2);
-        assertThrows(DuplicateOrderException.class, () ->
-                orderService.createBuyOrder("autotrader", request2)
-        );
+        OrderResponse response2 = orderService.createBuyOrder("autotrader", request2);
+        assertEquals(OrderStatus.EXECUTED, response2.getStatus());
+        assertEquals(response1.getId(), response2.getId());
 
         // Verify wallet debited only ONCE
         verify(walletPort, times(1)).debitSufficientFunds(anyLong(), any(BigDecimal.class), anyLong(), anyString());

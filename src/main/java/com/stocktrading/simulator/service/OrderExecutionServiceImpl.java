@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -59,7 +60,11 @@ public class OrderExecutionServiceImpl implements OrderExecutionService {
             throw new IllegalArgumentException("Username is required");
         }
 
-        Order order = orderRepository.findByIdWithDetails(orderId)
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Order execution requires an active database transaction");
+        }
+
+        Order order = orderRepository.findByIdWithDetailsForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order with id " + orderId + " not found"));
 
         if (!order.getUser().getUsername().equals(username.trim())) {
