@@ -206,6 +206,35 @@ class AssistantToolsIntegrationTest {
     }
 
     @Test
+    @DisplayName("SELL preview rejects wallet overflow without executing or changing any financial records")
+    void sellPreviewRejectsWalletOverflowWithoutMutation() throws Exception {
+        Wallet aliceWallet = walletRepository.findByUserId(alice.getId()).orElseThrow();
+        BigDecimal nearMaximum = Wallet.MAX_BALANCE.subtract(new BigDecimal("1000.00"));
+        aliceWallet.setBalance(nearMaximum);
+        walletRepository.saveAndFlush(aliceWallet);
+
+        long ordersBefore = orderRepository.count();
+        long tradesBefore = tradeRepository.count();
+        long ledgerBefore = walletTransactionRepository.count();
+        int quantityBefore = holdingRepository.findByUserId(alice.getId()).get(0).getQuantity();
+
+        // 1 INFY at INR 1500 would make the wallet exceed its DECIMAL(15,2) maximum.
+        ToolResult proposal = toolRegistry.executeTool(
+                "preview_trade_proposal", "alice", "{\"symbol\":\"INFY\",\"side\":\"SELL\",\"quantity\":1}");
+        assertTrue(proposal.isSuccess());
+        JsonNode json = objectMapper.readTree(proposal.getContent());
+        assertFalse(json.get("isExecutable").asBoolean());
+        assertThat(json.get("validationMessage").asText()).contains("wallet balance limit");
+
+        assertEquals(ordersBefore, orderRepository.count());
+        assertEquals(tradesBefore, tradeRepository.count());
+        assertEquals(ledgerBefore, walletTransactionRepository.count());
+        assertEquals(quantityBefore, holdingRepository.findByUserId(alice.getId()).get(0).getQuantity());
+        assertEquals(0, nearMaximum.compareTo(
+                walletRepository.findByUserId(alice.getId()).orElseThrow().getBalance()));
+    }
+
+    @Test
     @DisplayName("Invalid symbols, quantities, unknown parameters, and malformed JSON fail safely")
     void rejectsInvalidArgumentsAndMalformedJson() {
         assertFalse(toolRegistry.executeTool("get_stock_information", "alice", "{\"symbol\":\"NONEXISTENT\"}").isSuccess());

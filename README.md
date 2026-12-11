@@ -6,7 +6,7 @@ Practice buying and selling stocks with virtual money. No real money involved.
 
 ## Tech Stack
 
-- Java 21, Spring Boot 3.4.1, Maven
+- Java 21, Spring Boot 4.1.3, Maven
 - MySQL, Spring Data JPA, Hibernate
 - Spring Security, Bean Validation
 - HTML, CSS, vanilla JavaScript
@@ -16,6 +16,17 @@ Practice buying and selling stocks with virtual money. No real money involved.
 - Java 21 (OpenJDK / Temurin)
 - Maven 3.9+
 - MySQL 8+ with a running instance
+
+## Deployment and migration notes
+
+The supported-version migration and safe MySQL deployment plan are documented in
+[Deployment and legacy-wallet migration](docs/deployment-and-wallet-migration.md).
+Run the [read-only preflight SQL](db/manual/legacy-wallet-preflight.sql) against a
+**verified backup/restore**, not an active database. The normal local profile
+retains schema auto-update; the `prod` profile is validation-only.
+
+GitHub Actions runs the Java 21 Maven test suite and JavaScript syntax checks
+for each PR to `main`. Do not deploy an unverified dependency upgrade.
 
 ## Database Setup
 
