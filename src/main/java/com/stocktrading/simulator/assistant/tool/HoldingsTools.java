@@ -2,12 +2,14 @@ package com.stocktrading.simulator.assistant.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stocktrading.simulator.assistant.client.model.ToolDefinition;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 import com.stocktrading.simulator.assistant.tool.model.GetHoldingsArgs;
 import com.stocktrading.simulator.dto.HoldingResponse;
 import com.stocktrading.simulator.dto.PortfolioResponse;
 import com.stocktrading.simulator.service.PortfolioService;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -66,7 +68,31 @@ public class HoldingsTools extends AbstractAssistantTool {
             GetHoldingsArgs args = parseArguments(argumentsJson, GetHoldingsArgs.class, false);
             PortfolioResponse portfolio = portfolioService.getPortfolio(username, args.getIncludeClosed());
             List<HoldingResponse> holdings = portfolio.getHoldings() != null ? portfolio.getHoldings() : List.of();
-            return ToolResult.success(serializeResult(holdings));
+            boolean truncated = holdings.size() > StructuredToolData.MAX_ITEMS;
+            List<StructuredToolData.HoldingItem> items = holdings.stream()
+                    .limit(StructuredToolData.MAX_ITEMS)
+                    .map(h -> new StructuredToolData.HoldingItem(
+                            h.getSymbol(),
+                            h.getCompanyName(),
+                            h.getQuantity(),
+                            h.getAverageCost(),
+                            h.getCurrentPrice(),
+                            h.getInvestedValue(),
+                            h.getCurrentMarketValue(),
+                            h.getUnrealizedPnl(),
+                            h.getUnrealizedReturnPercentage(),
+                            h.getCumulativeRealizedPnl()
+                    ))
+                    .toList();
+            StructuredToolData structured = StructuredToolData.bounded(
+                    TOOL_NAME,
+                    StructuredToolData.Kind.HOLDINGS,
+                    portfolio.getGeneratedAt() != null ? portfolio.getGeneratedAt() : Instant.now(),
+                    truncated,
+                    holdings.size(),
+                    new StructuredToolData.HoldingsSnapshot(items)
+            );
+            return ToolResult.success(serializeResult(holdings), structured);
         } catch (IllegalArgumentException ex) {
             return ToolResult.error(ex.getMessage());
         } catch (Exception ex) {

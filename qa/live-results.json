@@ -23,8 +23,8 @@
       "name": "Market page: BUY cancellation and confirmed BUY INFY; holdings/WAC/equity reconcile with SQL",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1732.39,
-        "walletBalance": 97535.22,
+        "executionPrice": 1897.26,
+        "walletBalance": 97205.48,
         "quantity": 2
       }
     },
@@ -32,8 +32,8 @@
       "name": "Market page: confirmed SELL INFY updates realized/unrealized P&L and SQL balance",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1732.39,
-        "walletBalance": 99267.61,
+        "executionPrice": 1897.26,
+        "walletBalance": 99102.74,
         "realizedPnl": 0,
         "unrealizedPnl": 0
       }
@@ -55,7 +55,7 @@
         {
           "report": "profile",
           "format": "pdf",
-          "bytes": 1326,
+          "bytes": 1324,
           "status": 200
         },
         {
@@ -67,7 +67,7 @@
         {
           "report": "transactions",
           "format": "pdf",
-          "bytes": 1282,
+          "bytes": 1283,
           "status": 200
         },
         {
@@ -91,7 +91,7 @@
         {
           "report": "portfolio",
           "format": "pdf",
-          "bytes": 1289,
+          "bytes": 1286,
           "status": 200
         }
       ]
@@ -405,10 +405,11 @@
     "httpStatus": 200,
     "toolsUsed": [
       "get_wallet_balance",
+      "get_stock_information",
       "get_portfolio",
       "preview_trade_proposal"
     ],
     "financialStateUnchanged": true
   },
-  "sqlFinal": "99717.61\t1\t1732.390000\t0.00\t4\t2\t8"
+  "sqlFinal": "99552.74\t1\t1897.260000\t0.00\t4\t2\t8"
 }

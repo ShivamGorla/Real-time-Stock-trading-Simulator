@@ -2,6 +2,7 @@ package com.stocktrading.simulator.assistant.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stocktrading.simulator.assistant.client.model.ToolDefinition;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 import com.stocktrading.simulator.assistant.tool.model.GetOrderHistoryArgs;
 import com.stocktrading.simulator.dto.OrderResponse;
 import com.stocktrading.simulator.exception.ResourceNotFoundException;
@@ -10,6 +11,7 @@ import com.stocktrading.simulator.service.OrderService;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +105,41 @@ public class OrderTools extends AbstractAssistantTool {
             responseMap.put("totalElements", pageResult.getTotalElements());
             responseMap.put("totalPages", pageResult.getTotalPages());
 
-            return ToolResult.success(serializeResult(responseMap));
+            List<OrderResponse> rawOrders = pageResult.getContent();
+            boolean truncated = rawOrders.size() > StructuredToolData.MAX_ITEMS
+                    || pageResult.getTotalElements() > Math.min(rawOrders.size(), StructuredToolData.MAX_ITEMS);
+            List<StructuredToolData.OrderItem> items = rawOrders.stream()
+                    .limit(StructuredToolData.MAX_ITEMS)
+                    .map(o -> new StructuredToolData.OrderItem(
+                            o.getId(),
+                            o.getSymbol(),
+                            o.getCompanyName(),
+                            o.getSide() != null ? o.getSide().name() : null,
+                            o.getQuantity(),
+                            o.getQuotedPrice(),
+                            o.getExecutionPrice(),
+                            o.getTotalQuotedAmount(),
+                            o.getStatus() != null ? o.getStatus().name() : null,
+                            o.getCurrency(),
+                            o.getCreatedAt(),
+                            o.getExecutedAt()
+                    ))
+                    .toList();
+            StructuredToolData structured = StructuredToolData.bounded(
+                    TOOL_NAME,
+                    StructuredToolData.Kind.ORDER_HISTORY,
+                    Instant.now(),
+                    truncated,
+                    (int) Math.min(Integer.MAX_VALUE, pageResult.getTotalElements()),
+                    new StructuredToolData.OrderHistorySnapshot(
+                            items,
+                            args.getPage(),
+                            effectiveSize,
+                            pageResult.getTotalElements(),
+                            pageResult.getTotalPages()
+                    )
+            );
+            return ToolResult.success(serializeResult(responseMap), structured);
         } catch (IllegalArgumentException | ResourceNotFoundException ex) {
             return ToolResult.error(ex.getMessage());
         } catch (Exception ex) {
