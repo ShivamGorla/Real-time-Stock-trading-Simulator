@@ -32,3 +32,57 @@ jobs:
           find qa -maxdepth 1 -type f -name '*.cjs' -print0 | xargs -0 -r -n 1 node --check
       - name: Maven clean verify (unit and H2 integration tests)
         run: mvn -B -ntp clean verify
+
+  mysql-smoke:
+    name: Packaged JAR + disposable MySQL 8.4 smoke
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: stocksim_ci
+          MYSQL_USER: ci_user
+          MYSQL_PASSWORD: ci_only_testing_password
+          MYSQL_ROOT_PASSWORD: ci_only_testing_root_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci_only_testing_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_URL: jdbc:mysql://127.0.0.1:3306/stocksim_ci
+      DB_USERNAME: ci_user
+      DB_PASSWORD: ci_only_testing_password
+      STOCKSIM_ASSISTANT_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Package application
+        run: mvn -B -ntp -DskipTests package
+      - name: Validate trading against disposable MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar target/simulator-0.1.0.jar --spring.profiles.active=demo --server.port=18080 > "$RUNNER_TEMP/stocksim-ci-demo.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          python3 qa/ci-mysql-smoke.py
+          kill "$app_pid" 2>/dev/null || true
+          wait "$app_pid" 2>/dev/null || true
+          trap - EXIT
+      - name: Production-profile schema validation on the same disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar target/simulator-0.1.0.jar --spring.profiles.active=prod --server.port=18080 > "$RUNNER_TEMP/stocksim-ci-prod.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          python3 qa/ci-mysql-smoke.py --health-only
