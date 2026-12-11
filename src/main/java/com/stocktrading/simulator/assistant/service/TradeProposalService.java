@@ -7,6 +7,7 @@ import com.stocktrading.simulator.dto.StockResponse;
 import com.stocktrading.simulator.dto.WalletResponse;
 import com.stocktrading.simulator.model.Holding;
 import com.stocktrading.simulator.model.OrderSide;
+import com.stocktrading.simulator.model.Wallet;
 import com.stocktrading.simulator.service.PortfolioService;
 import com.stocktrading.simulator.service.StockService;
 import com.stocktrading.simulator.service.WalletService;
@@ -117,16 +118,22 @@ public class TradeProposalService {
                 );
             }
         } else {
-            if (currentHoldingQuantity >= quantity) {
-                isExecutable = true;
-                estimatedBalanceAfter = currentBalance.add(estimatedTotalAmount);
-                validationMessage = "Sufficient shares held. Estimated sale can proceed upon user confirmation.";
-            } else {
+            // The live settlement adapter rejects credits beyond DECIMAL(15,2).
+            // Mirror that boundary in the read-only preview rather than labeling an impossible SELL executable.
+            BigDecimal projectedBalance = currentBalance.add(estimatedTotalAmount);
+            if (currentHoldingQuantity < quantity) {
                 isExecutable = false;
                 validationMessage = String.format(
                         "Insufficient shares held. Requested to sell: %d %s, but user currently holds: %d shares.",
                         quantity, normalizedSymbol, currentHoldingQuantity
                 );
+            } else if (projectedBalance.compareTo(Wallet.MAX_BALANCE) > 0) {
+                isExecutable = false;
+                validationMessage = "Estimated proceeds would exceed the supported virtual wallet balance limit.";
+            } else {
+                isExecutable = true;
+                estimatedBalanceAfter = projectedBalance;
+                validationMessage = "Sufficient shares held. Estimated sale can proceed upon user confirmation.";
             }
         }
 

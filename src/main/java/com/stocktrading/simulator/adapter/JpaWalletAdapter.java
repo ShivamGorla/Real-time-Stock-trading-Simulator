@@ -31,7 +31,7 @@ import java.math.BigDecimal;
 public class JpaWalletAdapter implements WalletPort {
 
     /** Maximum value for MySQL / H2 DECIMAL(15,2) column: 9,999,999,999,999.99 */
-    public static final BigDecimal MAX_WALLET_DECIMAL = new BigDecimal("9999999999999.99");
+    public static final BigDecimal MAX_WALLET_DECIMAL = Wallet.MAX_BALANCE;
     public static final BigDecimal MIN_AMOUNT = new BigDecimal("0.01");
     public static final String REQUIRED_CURRENCY = "INR";
 
