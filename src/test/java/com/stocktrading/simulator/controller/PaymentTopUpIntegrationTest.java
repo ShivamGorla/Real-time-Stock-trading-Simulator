@@ -214,7 +214,7 @@ class PaymentTopUpIntegrationTest {
     }
 
     @Test
-    @DisplayName("Wallet mutation failure (overflow) rolls back payment SUCCESS transition leaving payment PENDING")
+    @DisplayName("FIN-006: Wallet-cap overflow rolls back credit and transitions payment to terminal FAILED")
     void walletMutationFailureRollsBackPaymentStatusToPending() throws Exception {
         User alice = registerUser("alice", "alice@example.com");
 
@@ -225,15 +225,15 @@ class PaymentTopUpIntegrationTest {
             walletRepository.saveAndFlush(w);
         });
 
-        // Top-up of 500.00 exceeds DECIMAL(15,2) -> JpaWalletTopUpAdapter throws IllegalStateException (HTTP 409)
+        // Top-up of 500.00 exceeds DECIMAL(15,2) -> rolls back credit and records terminal FAILED
         mockMvc.perform(topUp("alice", "key-overflow-1", "500.00"))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.error").exists());
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("FAILED"))
+            .andExpect(jsonPath("$.failureReason").exists());
 
-        // Payment row must remain PENDING (SUCCESS transition rolled back atomically)
         PaymentTransaction p = paymentTransactionRepository
             .findByUserAndIdempotencyKey(alice, "key-overflow-1").orElseThrow();
-        assertEquals(PaymentTransaction.Status.PENDING, p.getStatus());
+        assertEquals(PaymentTransaction.Status.FAILED, p.getStatus());
 
         Wallet wallet = walletRepository.findByUserId(alice.getId()).orElseThrow();
         long topUpLedgerEntries = walletTransactionRepository
@@ -242,7 +242,7 @@ class PaymentTopUpIntegrationTest {
             .count();
         assertEquals(0, topUpLedgerEntries);
 
-        // Now free headroom in the wallet and retry with the EXACT SAME Idempotency-Key -> settles cleanly ONCE
+        // Free headroom and verify terminal FAILED key is never revived, while a new key succeeds ONCE
         tx.executeWithoutResult(status -> {
             Wallet w = walletRepository.findByUserId(alice.getId()).orElseThrow();
             w.debit(new BigDecimal("1000.00"));
@@ -251,10 +251,14 @@ class PaymentTopUpIntegrationTest {
 
         mockMvc.perform(topUp("alice", "key-overflow-1", "500.00"))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("FAILED"));
+
+        mockMvc.perform(topUp("alice", "key-valid-after-cap", "500.00"))
+            .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SUCCESS"));
 
-        // Second replay after SUCCESS returns same payment and does NOT credit twice
-        mockMvc.perform(topUp("alice", "key-overflow-1", "500.00"))
+        // Second replay of valid key returns same payment and does NOT credit twice
+        mockMvc.perform(topUp("alice", "key-valid-after-cap", "500.00"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SUCCESS"));
 
@@ -263,7 +267,7 @@ class PaymentTopUpIntegrationTest {
             .filter(t -> t.getCategory() == TransactionCategory.TOP_UP)
             .count();
         assertEquals(1, finalTopUpLedgerEntries);
-        assertEquals(1, paymentTransactionRepository.count());
+        assertEquals(2, paymentTransactionRepository.count());
     }
 
     @Test

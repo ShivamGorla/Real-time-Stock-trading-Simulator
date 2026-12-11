@@ -90,7 +90,11 @@ async function main() {
         }
         if (pathname === '/api/payments/top-up') {
             await delay(100);
-            if (topupFailure) return route.abort();
+            if (topupFailure === 'abort' || topupFailure === true) return route.abort();
+            if (topupFailure === 'status409') return route.fulfill({ status: 409, json: { error: 'Concurrent modification' } });
+            if (topupFailure === 'status503') return route.fulfill({ status: 503, json: { error: 'Settlement unavailable' } });
+            if (topupFailure === 'status401') return route.fulfill({ status: 401, json: { error: 'Session expired' } });
+            if (topupFailure === 'failed') return route.fulfill({ status: 200, json: { status: 'FAILED', amount: body.amount, failureReason: 'Wallet balance limit exceeded' } });
             portfolio = { ...portfolio, walletBalance: portfolio.walletBalance + body.amount, totalAccountEquity: portfolio.totalAccountEquity + body.amount };
             user = { ...user, virtualBalance: portfolio.walletBalance };
             return route.fulfill({ json: { status: 'SUCCESS', amount: body.amount } });
@@ -368,6 +372,32 @@ async function main() {
         topupFailure = false; await page.locator('#topup-amount').fill('200'); await page.locator('#topup-form button').click();
         await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('added'));
         assert.equal(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, original);
+    });
+
+    await test('Account: 409/503/retry-401 preserve key; FAILED clears key and allows smaller valid top-up', async () => {
+        topupFailure = 'status409';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Concurrent modification'));
+        const k250 = calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key;
+
+        topupFailure = 'status503';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Settlement unavailable'));
+        assert.equal(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, k250);
+
+        topupFailure = 'status401';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Session expired'));
+        assert.equal(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, k250);
+
+        topupFailure = 'failed';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Wallet balance limit exceeded'));
+
+        topupFailure = false;
+        await page.locator('#topup-amount').fill('150'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('150'));
+        assert.notEqual(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, k250);
     });
 
     await test('Account: new account cannot inherit another user pending top-up or order', async () => {

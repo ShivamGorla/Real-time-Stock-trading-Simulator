@@ -2,6 +2,7 @@ package com.stocktrading.simulator.service;
 
 import com.stocktrading.simulator.dto.PaymentResponse;
 import com.stocktrading.simulator.exception.SettlementUnavailableException;
+import com.stocktrading.simulator.exception.WalletBalanceLimitExceededException;
 import com.stocktrading.simulator.model.PaymentTransaction;
 import com.stocktrading.simulator.model.PaymentTransaction.Status;
 import com.stocktrading.simulator.model.User;
@@ -123,18 +124,30 @@ public class PaymentService {
 
     /** Settles a PENDING payment atomically; safe to call repeatedly or concurrently. */
     private PaymentTransaction settle(Long id, WalletTopUpPort port) {
-        tx.executeWithoutResult(status -> {
-            PaymentTransaction p = payments.findById(id).orElseThrow();
-            Instant now = Instant.now();
-            if (approves(p.getAmount())) {
-                // Conditional PENDING -> SUCCESS transition and wallet credit commit or roll back together
-                if (payments.transition(id, Status.PENDING, Status.SUCCESS, now, null) == 1) {
-                    port.creditTopUp(p.getUser().getId(), p.getAmount(), "TOPUP-" + id);
+        try {
+            tx.executeWithoutResult(status -> {
+                PaymentTransaction p = payments.findById(id).orElseThrow();
+                Instant now = Instant.now();
+                if (approves(p.getAmount())) {
+                    // Conditional PENDING -> SUCCESS transition and wallet credit commit or roll back together
+                    if (payments.transition(id, Status.PENDING, Status.SUCCESS, now, null) == 1) {
+                        port.creditTopUp(p.getUser().getId(), p.getAmount(), "TOPUP-" + id);
+                    }
+                } else {
+                    payments.transition(id, Status.PENDING, Status.FAILED, now, "Declined by the simulated payment processor");
                 }
-            } else {
-                payments.transition(id, Status.PENDING, Status.FAILED, now, "Declined by the simulated payment processor");
-            }
-        });
+            });
+        } catch (WalletBalanceLimitExceededException ex) {
+            // Settlement transaction rolled back cleanly; record terminal FAILED status in a fresh transaction
+            // without ever overwriting an already-SUCCESS concurrent outcome.
+            String msg = ex.getMessage();
+            String reason = (msg != null && !msg.isBlank())
+                ? (msg.length() > 200 ? msg.substring(0, 200) : msg)
+                : "Top-up exceeds maximum supported wallet balance.";
+            tx.executeWithoutResult(status ->
+                payments.transition(id, Status.PENDING, Status.FAILED, Instant.now(), reason)
+            );
+        }
         return payments.findById(id).orElseThrow();
     }
 
