@@ -46,6 +46,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
+        <!-- Temporary Jackson 2 compatibility for the existing assistant and JSON API.
+             Migrate to Jackson 3 in a separately tested follow-up. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jackson2</artifactId>
+        </dependency>
         <!-- PDF reports. commons-logging excluded: spring-jcl already provides that API. -->
         <dependency>
             <groupId>org.apache.pdfbox</groupId>
