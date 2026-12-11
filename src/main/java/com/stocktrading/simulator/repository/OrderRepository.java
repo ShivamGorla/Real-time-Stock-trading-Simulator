@@ -16,7 +16,7 @@ import java.util.Optional;
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
-    List<Order> findByUserOrderByCreatedAtDesc(User user);
+    List<Order> findByUserOrderByCreatedAtDescIdDesc(User user);
 
     @Query(
             value = "SELECT o FROM Order o JOIN FETCH o.stock WHERE o.user = :user " +

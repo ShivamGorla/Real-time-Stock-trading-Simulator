@@ -152,7 +152,7 @@ public class OrderService {
         User user = userRepository.findByUsername(username.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
 
-        return orderRepository.findByUserOrderByCreatedAtDesc(user).stream()
+        return orderRepository.findByUserOrderByCreatedAtDescIdDesc(user).stream()
                 .map(OrderResponse::new)
                 .collect(Collectors.toList());
     }
