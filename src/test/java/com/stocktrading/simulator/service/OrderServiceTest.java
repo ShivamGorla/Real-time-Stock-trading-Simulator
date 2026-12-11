@@ -287,4 +287,50 @@ class OrderServiceTest {
         assertThrows(IllegalStateException.class, () ->
                 order.transitionTo(OrderStatus.EXECUTED, new BigDecimal("2500.00"), Instant.now()));
     }
+
+    @Test
+    void getUserOrders_IdenticalTimestamps_OrdersHigherIdFirstAndIsolatesUsers() {
+        Instant tiedTimestamp = Instant.parse("2026-12-11T10:00:00Z");
+        Order first = orderRepository.saveAndFlush(new Order(
+                UUID.randomUUID().toString(),
+                testUser1,
+                testStock,
+                OrderSide.BUY,
+                1,
+                new BigDecimal("2500.00"),
+                new BigDecimal("2500.00"),
+                tiedTimestamp
+        ));
+        Order otherUserOrder = orderRepository.saveAndFlush(new Order(
+                UUID.randomUUID().toString(),
+                testUser2,
+                testStock,
+                OrderSide.BUY,
+                9,
+                new BigDecimal("2500.00"),
+                new BigDecimal("22500.00"),
+                tiedTimestamp
+        ));
+        Order second = orderRepository.saveAndFlush(new Order(
+                UUID.randomUUID().toString(),
+                testUser1,
+                testStock,
+                OrderSide.BUY,
+                2,
+                new BigDecimal("2500.00"),
+                new BigDecimal("5000.00"),
+                tiedTimestamp
+        ));
+
+        assertTrue(second.getId() > first.getId());
+
+        List<OrderResponse> userOneOrders = orderService.getUserOrders("userone");
+        assertEquals(2, userOneOrders.size());
+        assertEquals(second.getId(), userOneOrders.get(0).getId());
+        assertEquals(first.getId(), userOneOrders.get(1).getId());
+
+        List<OrderResponse> userTwoOrders = orderService.getUserOrders("usertwo");
+        assertEquals(1, userTwoOrders.size());
+        assertEquals(otherUserOrder.getId(), userTwoOrders.get(0).getId());
+    }
 }

@@ -14,6 +14,9 @@ import java.time.LocalDateTime;
 @Check(constraints = "balance >= 0")
 public class Wallet {
 
+    /** MySQL DECIMAL(15,2) maximum; shared by persistence and read-only trade previews. */
+    public static final BigDecimal MAX_BALANCE = new BigDecimal("9999999999999.99");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

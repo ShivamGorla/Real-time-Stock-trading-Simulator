@@ -23,8 +23,8 @@
       "name": "Market page: BUY cancellation and confirmed BUY INFY; holdings/WAC/equity reconcile with SQL",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1660.59,
-        "walletBalance": 97678.82,
+        "executionPrice": 1732.39,
+        "walletBalance": 97535.22,
         "quantity": 2
       }
     },
@@ -32,8 +32,8 @@
       "name": "Market page: confirmed SELL INFY updates realized/unrealized P&L and SQL balance",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1660.59,
-        "walletBalance": 99339.41,
+        "executionPrice": 1732.39,
+        "walletBalance": 99267.61,
         "realizedPnl": 0,
         "unrealizedPnl": 0
       }
@@ -79,19 +79,19 @@
         {
           "report": "trading-history",
           "format": "pdf",
-          "bytes": 1312,
+          "bytes": 1313,
           "status": 200
         },
         {
           "report": "portfolio",
           "format": "csv",
-          "bytes": 101,
+          "bytes": 100,
           "status": 200
         },
         {
           "report": "portfolio",
           "format": "pdf",
-          "bytes": 1287,
+          "bytes": 1289,
           "status": 200
         }
       ]
@@ -177,17 +177,17 @@
     },
     {
       "method": "GET",
-      "path": "/api/stocks",
-      "status": 200
-    },
-    {
-      "method": "GET",
       "path": "/api/orders",
       "status": 200
     },
     {
       "method": "GET",
       "path": "/api/portfolio",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/stocks",
       "status": 200
     },
     {
@@ -227,12 +227,12 @@
     },
     {
       "method": "GET",
-      "path": "/api/portfolio",
+      "path": "/api/stocks",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/stocks",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
@@ -377,12 +377,12 @@
     },
     {
       "method": "GET",
-      "path": "/api/portfolio",
+      "path": "/api/orders",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/orders",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
@@ -410,5 +410,5 @@
     ],
     "financialStateUnchanged": true
   },
-  "sqlFinal": "99789.41\t1\t1660.590000\t0.00\t4\t2\t8"
+  "sqlFinal": "99717.61\t1\t1732.390000\t0.00\t4\t2\t8"
 }
