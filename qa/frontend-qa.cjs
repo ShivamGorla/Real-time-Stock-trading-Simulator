@@ -377,6 +377,7 @@ async function main() {
         const before = calls.filter(c => c.pathname.startsWith('/api/orders/') && c.method === 'POST').length;
         await page.locator('#assistant-input').fill('Preview buying 5 INFY'); await page.locator('#assistant-send').click();
         await page.waitForFunction(() => document.querySelectorAll('.chat-bubble-assistant').length === 1);
+        await page.waitForFunction(() => document.querySelectorAll('.chat-bubble-assistant')[0]?.getAttribute('aria-busy') !== 'true');
         assert.equal(await page.locator('#assistant-welcome').isVisible(), false);
         assert.equal(await page.locator('#assistant-messages').isVisible(), true);
         assert.equal(await page.locator('#assistant-messages img').count(), 0);

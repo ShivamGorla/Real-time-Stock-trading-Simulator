@@ -33,9 +33,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var MAX_CHARS = 4000;
     var conversationId = null;
+    var conversationGeneration = 0;
     var busy = false;
     var hasMessages = false;
     var isComposing = false;
+    var activeReveal = null;
+
+    function prefersReducedMotion() {
+        return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function stopActiveReveal(completeFirst) {
+        if (!activeReveal) return;
+        var current = activeReveal;
+        activeReveal = null;
+        if (completeFirst) current.finish();
+        else current.cancel();
+    }
 
     function csrf() {
         var m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
@@ -88,7 +102,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function updateScrollButton() {
         if (!scrollBtn || !messagesEl || !hasMessages) return;
         var hasOverflow = messagesEl.scrollHeight > messagesEl.clientHeight + 24;
-        scrollBtn.hidden = !hasOverflow || isNearBottom();
+        var shouldShow = hasOverflow && !isNearBottom();
+        scrollBtn.hidden = !shouldShow;
+        scrollBtn.classList.toggle('is-visible', shouldShow);
     }
 
     function scrollToLatest(force) {
@@ -407,8 +423,31 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function copyResponseText(btn, rawText) {
+        function setCopiedContent() {
+            btn.textContent = '';
+            var svgNS = 'http://www.w3.org/2000/svg';
+            var svg = document.createElementNS(svgNS, 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.4');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('class', 'chat-copy-icon');
+            var path = document.createElementNS(svgNS, 'path');
+            path.setAttribute('d', 'M20 6 9 17l-5-5');
+            svg.appendChild(path);
+            btn.appendChild(svg);
+            btn.appendChild(document.createTextNode('Copied'));
+        }
+
         function setBtnState(label, cls, announcement) {
-            btn.textContent = label;
+            if (cls === 'is-copied') {
+                setCopiedContent();
+            } else {
+                btn.textContent = label;
+            }
             btn.classList.remove('is-copied', 'is-copy-failed');
             if (cls) btn.classList.add(cls);
             announceCopyStatus(announcement);
@@ -711,7 +750,195 @@ document.addEventListener('DOMContentLoaded', function () {
         return null;
     }
 
+    function startProgressiveReveal(body, wrap, revealBtn, initialAutoFollow) {
+        if (prefersReducedMotion() || !body || !body.children.length) {
+            return;
+        }
+
+        var steps = [];
+        var hiddenEls = [];
+        var totalUnits = 0;
+        var blocks = Array.prototype.slice.call(body.children);
+
+        blocks.forEach(function (block) {
+            if (block.classList.contains('md-table-wrap')
+                || block.classList.contains('md-code-block')
+                || block.classList.contains('md-hr')) {
+                block.classList.add('md-reveal-hidden');
+                hiddenEls.push(block);
+                steps.push({ type: 'block', el: block });
+                totalUnits += 35;
+                return;
+            }
+
+            var textNodes = [];
+            var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
+            var n;
+            while ((n = walker.nextNode())) {
+                if (n.nodeValue && n.nodeValue.length > 0) {
+                    textNodes.push(n);
+                }
+            }
+            if (!textNodes.length) return;
+
+            block.classList.add('md-reveal-hidden');
+            hiddenEls.push(block);
+
+            if (block.tagName === 'UL' || block.tagName === 'OL') {
+                Array.prototype.forEach.call(block.children, function (li) {
+                    li.classList.add('md-reveal-hidden');
+                    hiddenEls.push(li);
+                });
+            }
+
+            textNodes.forEach(function (tn) {
+                var full = tn.nodeValue;
+                tn.nodeValue = '';
+                var liParent = tn.parentElement ? tn.parentElement.closest('li') : null;
+                steps.push({
+                    type: 'text',
+                    node: tn,
+                    fullText: full,
+                    shown: 0,
+                    parentBlock: block,
+                    groupEl: (liParent && block.contains(liParent)) ? liParent : block
+                });
+                totalUnits += full.length;
+            });
+        });
+
+        if (!steps.length || totalUnits === 0) {
+            hiddenEls.forEach(function (el) { el.classList.remove('md-reveal-hidden'); });
+            return;
+        }
+
+        var targetMs;
+        if (totalUnits <= 80) targetMs = Math.max(180, totalUnits * 4);
+        else if (totalUnits <= 500) targetMs = 320 + (totalUnits - 80) * 1.6;
+        else targetMs = Math.min(1750, 992 + (totalUnits - 500) * 0.55);
+
+        var unitsPerMs = Math.max(0.18, totalUnits / targetMs);
+        var cursorEl = document.createElement('span');
+        cursorEl.className = 'chat-typing-cursor';
+        cursorEl.setAttribute('aria-hidden', 'true');
+
+        var stepIdx = 0;
+        var budget = 0;
+        var rafId = 0;
+        var lastTime = 0;
+        var finished = false;
+        var autoFollow = Boolean(initialAutoFollow);
+
+        function onScrollCheck() {
+            if (!isNearBottom()) autoFollow = false;
+        }
+
+        if (messagesEl) {
+            messagesEl.setAttribute('aria-live', 'off');
+            messagesEl.addEventListener('scroll', onScrollCheck, { passive: true });
+        }
+        wrap.setAttribute('aria-busy', 'true');
+        if (revealBtn) revealBtn.hidden = false;
+
+        function cleanup() {
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
+            }
+            if (cursorEl.parentNode) cursorEl.parentNode.removeChild(cursorEl);
+            if (messagesEl) {
+                messagesEl.removeEventListener('scroll', onScrollCheck);
+                messagesEl.setAttribute('aria-live', 'polite');
+            }
+            wrap.setAttribute('aria-busy', 'false');
+            if (revealBtn) revealBtn.hidden = true;
+        }
+
+        function finish() {
+            if (finished) return;
+            finished = true;
+            cleanup();
+            steps.forEach(function (s) {
+                if (s.type === 'text') s.node.nodeValue = s.fullText;
+            });
+            hiddenEls.forEach(function (el) {
+                el.classList.remove('md-reveal-hidden');
+            });
+            if (activeReveal && activeReveal.finish === finish) activeReveal = null;
+            if (autoFollow) scrollToLatest(true);
+            else updateScrollButton();
+        }
+
+        function cancel() {
+            if (finished) return;
+            finished = true;
+            cleanup();
+            if (activeReveal && activeReveal.cancel === cancel) activeReveal = null;
+        }
+
+        activeReveal = { finish: finish, cancel: cancel };
+
+        function placeCursorAfterText(node) {
+            var parent = node.parentNode;
+            if (!parent) return;
+            if (cursorEl.parentNode !== parent || cursorEl.previousSibling !== node) {
+                if (node.nextSibling) parent.insertBefore(cursorEl, node.nextSibling);
+                else parent.appendChild(cursorEl);
+            }
+        }
+
+        function tick(now) {
+            if (finished) return;
+            if (!lastTime) lastTime = now;
+            var dt = Math.min(50, Math.max(0, now - lastTime));
+            lastTime = now;
+            budget += Math.max(1, dt * unitsPerMs);
+
+            while (stepIdx < steps.length && budget >= 1) {
+                var s = steps[stepIdx];
+                if (s.type === 'block') {
+                    if (budget < 12 && stepIdx > 0) break;
+                    s.el.classList.remove('md-reveal-hidden');
+                    s.el.classList.add('md-reveal-shown');
+                    if (s.el.nextSibling) body.insertBefore(cursorEl, s.el.nextSibling);
+                    else body.appendChild(cursorEl);
+                    budget = Math.max(0, budget - 35);
+                    stepIdx++;
+                } else {
+                    if (s.parentBlock.classList.contains('md-reveal-hidden')) {
+                        s.parentBlock.classList.remove('md-reveal-hidden');
+                    }
+                    if (s.groupEl && s.groupEl.classList.contains('md-reveal-hidden')) {
+                        s.groupEl.classList.remove('md-reveal-hidden');
+                    }
+                    var remaining = s.fullText.length - s.shown;
+                    var take = Math.min(remaining, Math.floor(budget));
+                    if (take <= 0) break;
+                    s.shown += take;
+                    budget -= take;
+                    s.node.nodeValue = s.fullText.slice(0, s.shown);
+                    placeCursorAfterText(s.node);
+                    if (s.shown >= s.fullText.length) {
+                        stepIdx++;
+                    }
+                }
+            }
+
+            if (autoFollow) scrollToLatest(true);
+            else updateScrollButton();
+
+            if (stepIdx >= steps.length) {
+                finish();
+                return;
+            }
+            rafId = requestAnimationFrame(tick);
+        }
+
+        rafId = requestAnimationFrame(tick);
+    }
+
     function appendBubble(role, text, toolsUsed, structuredData, structuredDataTruncated) {
+        stopActiveReveal(true);
         var shouldScroll = role === 'user' || isNearBottom();
         if (!hasMessages) {
             hasMessages = true;
@@ -720,6 +947,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         var wrap = document.createElement('div');
         wrap.className = 'chat-bubble chat-bubble-' + (role === 'user' ? 'user' : 'assistant');
+        var revealBtn = null;
 
         if (role === 'user') {
             var userLabel = document.createElement('span');
@@ -771,6 +999,19 @@ document.addEventListener('DOMContentLoaded', function () {
             idWrap.appendChild(avatar);
             idWrap.appendChild(roleSpan);
 
+            var actionsWrap = document.createElement('div');
+            actionsWrap.className = 'chat-bubble-actions';
+
+            revealBtn = document.createElement('button');
+            revealBtn.type = 'button';
+            revealBtn.className = 'chat-reveal-btn';
+            revealBtn.textContent = 'Show full';
+            revealBtn.setAttribute('aria-label', 'Show complete response immediately');
+            revealBtn.hidden = true;
+            revealBtn.addEventListener('click', function () {
+                if (activeReveal) activeReveal.finish();
+            });
+
             var copyBtn = document.createElement('button');
             copyBtn.type = 'button';
             copyBtn.className = 'chat-copy-btn';
@@ -780,8 +1021,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 copyResponseText(copyBtn, String(text || ''));
             });
 
+            actionsWrap.appendChild(revealBtn);
+            actionsWrap.appendChild(copyBtn);
+
             head.appendChild(idWrap);
-            head.appendChild(copyBtn);
+            head.appendChild(actionsWrap);
             wrap.appendChild(head);
         }
 
@@ -795,9 +1039,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (Array.isArray(structuredData) && structuredData.length > 0) {
                 var cardsStack = document.createElement('div');
                 cardsStack.className = 'fin-cards-stack';
-                structuredData.forEach(function (item) {
+                structuredData.forEach(function (item, idx) {
                     var cardEl = renderStructuredCard(item);
-                    if (cardEl) cardsStack.appendChild(cardEl);
+                    if (cardEl) {
+                        cardEl.style.setProperty('--fin-stagger', Math.min(idx * 55, 275) + 'ms');
+                        cardsStack.appendChild(cardEl);
+                    }
                 });
                 if (cardsStack.childNodes.length > 0) {
                     wrap.appendChild(cardsStack);
@@ -853,10 +1100,15 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         messagesEl.appendChild(wrap);
+        if (role !== 'user') {
+            startProgressiveReveal(body, wrap, revealBtn, shouldScroll);
+        }
         scrollToLatest(shouldScroll);
     }
 
     function resetConversation(focusInput) {
+        stopActiveReveal(false);
+        conversationGeneration++;
         conversationId = null;
         hasMessages = false;
         clearError();
@@ -864,6 +1116,11 @@ document.addEventListener('DOMContentLoaded', function () {
             messagesEl.removeChild(messagesEl.firstChild);
         }
         updateThreadView();
+        if (welcomeEl && !prefersReducedMotion()) {
+            welcomeEl.classList.remove('is-entering');
+            void welcomeEl.offsetWidth;
+            welcomeEl.classList.add('is-entering');
+        }
         autoResizeInput();
         if (focusInput) inputEl.focus();
     }
@@ -901,6 +1158,7 @@ document.addEventListener('DOMContentLoaded', function () {
             payload.conversationId = conversationId;
         }
 
+        var requestGeneration = conversationGeneration;
         var controller = new AbortController();
         var timeout = setTimeout(function () { controller.abort(); }, 60000);
         fetch('/api/assistant/chat', {
@@ -919,6 +1177,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 return { ok: res.ok, status: res.status, body: body };
             });
         }).then(function (r) {
+            if (requestGeneration !== conversationGeneration) return;
             if (!r.ok || !r.body || !r.body.success) {
                 showError(mapErrorMessage(r.status, r.body));
                 return;
@@ -928,6 +1187,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             appendBubble('assistant', r.body.message || '', r.body.toolsUsed, r.body.structuredData, Boolean(r.body.structuredDataTruncated));
         }).catch(function (err) {
+            if (requestGeneration !== conversationGeneration) return;
             if (err && err.name === 'AbortError') {
                 showError('The AI request timed out after 60 seconds. Please try again.');
             } else {
