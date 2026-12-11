@@ -11,6 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/assistant.css">
     <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -44,7 +45,7 @@
     </div>
 </header>
 
-<main class="dash" id="main">
+<main class="dash assistant-page-main" id="main">
     <div class="wrap" id="app-shell">
         <div id="page-alert" class="alert" role="alert" hidden></div>
 
@@ -59,119 +60,131 @@
         </div>
 
         <div class="assistant-shell">
-            <!-- Dedicated Full-Height Messaging Workspace -->
             <section class="assistant-app" aria-labelledby="assistant-title" id="assistant-panel">
                 <div class="assistant-app-head">
                     <div class="assistant-head-meta">
-                        <span class="assistant-badge-dot" aria-hidden="true"></span>
+                        <span class="assistant-avatar" aria-hidden="true">
+                            <svg class="brand-mark" viewBox="0 0 26 26"><path class="wick" d="M8 3v20M18 6v14" stroke-width="2" stroke-linecap="round"/><rect class="body-up" x="4.5" y="8" width="7" height="10" rx="1.5"/><rect class="body-hi" x="14.5" y="9" width="7" height="7" rx="1.5"/></svg>
+                        </span>
                         <div>
                             <h2 id="assistant-title">StockSim AI Advisor</h2>
-                            <p class="assistant-app-sub">Read-only · Connected to your live simulated account</p>
+                            <p class="assistant-app-sub">Read-only · Simulated market &amp; account analysis</p>
                         </div>
                     </div>
-                    <button type="button" id="assistant-new-btn" class="btn btn-secondary btn-sm">New conversation</button>
-                </div>
-
-                <!-- Welcome State (shown before first user message) -->
-                <div id="assistant-welcome" class="assistant-welcome">
-                    <div class="assistant-welcome-mark" aria-hidden="true">
-                        <svg class="brand-mark" viewBox="0 0 26 26"><path class="wick" d="M8 3v20M18 6v14" stroke-width="2" stroke-linecap="round"/><rect class="body-up" x="4.5" y="8" width="7" height="10" rx="1.5"/><rect class="body-hi" x="14.5" y="9" width="7" height="7" rx="1.5"/></svg>
-                    </div>
-                    <h3>How can I help with your simulated portfolio?</h3>
-                    <p>Ask about your virtual cash balance, holdings, order history, stock quotes, or preview a trade without executing anything.</p>
-                    <div class="assistant-prompt-cards" aria-label="Suggested starter prompts">
-                        <button type="button" class="prompt-card" data-assistant-prompt="What is my current wallet balance?">
-                            <strong>Check wallet balance</strong>
-                            <span>Inspect available virtual cash ready to trade</span>
-                        </button>
-                        <button type="button" class="prompt-card" data-assistant-prompt="Summarize my portfolio">
-                            <strong>Summarize my portfolio</strong>
-                            <span>Review total equity, invested value, and P&amp;L</span>
-                        </button>
-                        <button type="button" class="prompt-card" data-assistant-prompt="Tell me about INFY">
-                            <strong>Look up INFY stock</strong>
-                            <span>Get the latest simulated price and company info</span>
-                        </button>
-                        <button type="button" class="prompt-card" data-assistant-prompt="Preview buying 5 shares of TCS">
-                            <strong>Preview buying 5 TCS</strong>
-                            <span>Calculate estimated cost with zero trade execution</span>
-                        </button>
+                    <div class="assistant-head-actions">
+                        <button type="button" id="assistant-cap-toggle" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="assistant-capabilities">Capabilities</button>
+                        <button type="button" id="assistant-new-btn" class="btn btn-secondary btn-sm">New chat</button>
                     </div>
                 </div>
 
-                <!-- Active Chat Thread -->
-                <div id="assistant-messages" class="chat-log" role="log" aria-live="polite" tabindex="0" aria-label="Assistant conversation" hidden></div>
+                <!-- Optional Collapsible Capabilities & Safety Drawer -->
+                <div id="assistant-capabilities" class="assistant-capabilities-panel" hidden>
+                    <div class="assistant-capabilities-grid">
+                        <div>
+                            <p class="assistant-cap-title">Available Read-Only Tools</p>
+                            <ul class="assistant-tool-list">
+                                <li>
+                                    <div class="assistant-tool-title"><strong>Wallet Balance</strong><code class="assistant-tool-id">get_wallet_balance</code></div>
+                                    Inspect available virtual cash
+                                </li>
+                                <li>
+                                    <div class="assistant-tool-title"><strong>Portfolio</strong><code class="assistant-tool-id">get_portfolio</code></div>
+                                    Review equity, invested value &amp; P&amp;L
+                                </li>
+                                <li>
+                                    <div class="assistant-tool-title"><strong>Holdings</strong><code class="assistant-tool-id">get_holdings</code></div>
+                                    Inspect open stock positions
+                                </li>
+                                <li>
+                                    <div class="assistant-tool-title"><strong>Order History</strong><code class="assistant-tool-id">get_order_history</code></div>
+                                    Check executed &amp; pending orders
+                                </li>
+                                <li>
+                                    <div class="assistant-tool-title"><strong>Stock Information</strong><code class="assistant-tool-id">get_stock_information</code></div>
+                                    Simulated quote &amp; tick change
+                                </li>
+                                <li>
+                                    <div class="assistant-tool-title"><strong>Trade Preview</strong><code class="assistant-tool-id">preview_trade_proposal</code></div>
+                                    Estimate cost without executing
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <p class="assistant-cap-title">Read-Only Safety Guarantee</p>
+                            <div class="assistant-safety-box">
+                                This assistant cannot place orders, transfer cash, or modify your profile. To execute a simulated trade, use the <a href="/market.html">Market order ticket</a>.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stage (Welcome or Active Thread + Scroll-to-latest) -->
+                <div class="assistant-stage">
+                    <!-- Welcome Screen -->
+                    <div id="assistant-welcome" class="assistant-welcome">
+                        <div class="assistant-welcome-mark" aria-hidden="true">
+                            <svg class="brand-mark" viewBox="0 0 26 26"><path class="wick" d="M8 3v20M18 6v14" stroke-width="2" stroke-linecap="round"/><rect class="body-up" x="4.5" y="8" width="7" height="10" rx="1.5"/><rect class="body-hi" x="14.5" y="9" width="7" height="7" rx="1.5"/></svg>
+                        </div>
+                        <h3>How can I help with your simulated portfolio?</h3>
+                        <p>Ask about your virtual cash, open positions, order history, stock quotes, or preview a trade without executing any order.</p>
+                        <div class="assistant-prompt-cards" aria-label="Suggested starter prompts">
+                            <button type="button" class="prompt-card" data-assistant-prompt="What is my current wallet balance?">
+                                <strong>Check my wallet</strong>
+                                <span>Inspect available virtual cash ready to trade</span>
+                            </button>
+                            <button type="button" class="prompt-card" data-assistant-prompt="Summarize my portfolio">
+                                <strong>Analyze my portfolio</strong>
+                                <span>Review equity, invested value, and P&amp;L</span>
+                            </button>
+                            <button type="button" class="prompt-card" data-assistant-prompt="Show my recent order history">
+                                <strong>Review recent orders</strong>
+                                <span>Inspect executed and pending simulated orders</span>
+                            </button>
+                            <button type="button" class="prompt-card" data-assistant-prompt="Preview buying 5 shares of TCS without executing any trade">
+                                <strong>Preview a simulated trade</strong>
+                                <span>Estimate cost and projected cash safely</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Active Chat Thread -->
+                    <div id="assistant-messages" class="chat-log" role="log" aria-live="polite" tabindex="0" aria-label="Assistant conversation" hidden></div>
+
+                    <button type="button" id="assistant-scroll-btn" class="assistant-scroll-btn" hidden aria-label="Scroll to latest message">
+                        ↓ Latest
+                    </button>
+                    <span id="assistant-copy-status" class="skip-link" role="status" aria-live="polite"></span>
+                </div>
 
                 <!-- Pinned Bottom Composer -->
                 <div class="assistant-composer-bar">
                     <div id="assistant-loading" class="assistant-typing" hidden>
                         <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-                        <span>Assistant is reviewing your data…</span>
+                        <span>Assistant is reviewing your simulated data…</span>
                     </div>
                     <div id="assistant-error" class="alert alert-error" role="alert" style="margin-bottom:0" hidden></div>
 
                     <div id="assistant-starters-bar" class="assistant-starters" aria-label="Quick follow-up prompts" hidden>
                         <button type="button" class="starter-chip" data-assistant-prompt="Summarize my portfolio">Portfolio summary</button>
                         <button type="button" class="starter-chip" data-assistant-prompt="What is my current wallet balance?">Wallet balance</button>
-                        <button type="button" class="starter-chip" data-assistant-prompt="Explain my recent trades">Recent orders</button>
-                        <button type="button" class="starter-chip" data-assistant-prompt="Preview buying 5 shares of INFY">Preview 5 INFY</button>
+                        <button type="button" class="starter-chip" data-assistant-prompt="Show my recent order history">Recent orders</button>
+                        <button type="button" class="starter-chip" data-assistant-prompt="Preview buying 5 shares of INFY without executing any trade">Preview 5 INFY</button>
                     </div>
 
                     <form id="assistant-form" class="chat-form" novalidate>
                         <label for="assistant-input" class="skip-link">Ask the AI Trading Assistant</label>
-                        <input type="text" id="assistant-input" class="input" maxlength="4000" placeholder="Ask about your portfolio, wallet balance, stock quotes, or preview a trade…" autocomplete="off" enterkeyhint="send" required>
-                        <button type="submit" id="assistant-send" class="btn btn-primary">Send</button>
+                        <textarea id="assistant-input" class="chat-textarea" rows="1" maxlength="4000" placeholder="Ask about your portfolio, wallet balance, stock quotes, or preview a trade…" autocomplete="off" enterkeyhint="send" required></textarea>
+                        <button type="submit" id="assistant-send" class="btn btn-primary chat-send-btn" aria-label="Send message">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                            <span class="chat-send-label">Send</span>
+                        </button>
                     </form>
-                    <p class="assistant-disclaimer">AI responses are educational and use simulated market data only. Trades are never executed through chat.</p>
+                    <div class="assistant-composer-foot">
+                        <p class="assistant-disclaimer">Educational &amp; simulated data only. Trades are never executed through chat · Enter to send, Shift+Enter for new line.</p>
+                        <span id="assistant-char-count" class="assistant-char-count" hidden>0 / 4000</span>
+                    </div>
                 </div>
             </section>
-
-            <!-- Compact Side Info Rail -->
-            <aside class="side-stack" aria-label="Assistant capabilities">
-                <section class="panel">
-                    <div class="panel-head">
-                        <h2>Read-Only Tools</h2>
-                        <span class="tag-soon">Safe mode</span>
-                    </div>
-                    <div class="panel-body">
-                        <ul class="assistant-tool-list">
-                            <li>
-                                <div class="assistant-tool-title"><strong>Wallet Balance</strong><span class="assistant-tool-id">get_wallet_balance</span></div>
-                                Inspect available virtual cash
-                            </li>
-                            <li>
-                                <div class="assistant-tool-title"><strong>Portfolio</strong><span class="assistant-tool-id">get_portfolio</span></div>
-                                Review equity, invested value &amp; P&amp;L
-                            </li>
-                            <li>
-                                <div class="assistant-tool-title"><strong>Holdings</strong><span class="assistant-tool-id">get_holdings</span></div>
-                                Inspect individual stock positions
-                            </li>
-                            <li>
-                                <div class="assistant-tool-title"><strong>Order History</strong><span class="assistant-tool-id">get_order_history</span></div>
-                                Check executed and pending orders
-                            </li>
-                            <li>
-                                <div class="assistant-tool-title"><strong>Stock Information</strong><span class="assistant-tool-id">get_stock_information</span></div>
-                                Live simulated stock price &amp; delta
-                            </li>
-                            <li>
-                                <div class="assistant-tool-title"><strong>Trade Preview</strong><span class="assistant-tool-id">preview_trade_proposal</span></div>
-                                Estimate cost without placing an order
-                            </li>
-                        </ul>
-                    </div>
-                </section>
-
-                <section class="panel">
-                    <div class="panel-head"><h2>Safety Guarantee</h2></div>
-                    <div class="panel-body">
-                        <p class="muted" style="line-height:1.6">
-                            This assistant cannot place orders, transfer cash, or modify your profile. To execute a simulated trade, always use the <a href="/market.html" style="color:var(--brand);font-weight:600;text-decoration:underline">Market order ticket</a>.
-                        </p>
-                    </div>
-                </section>
-            </aside>
         </div>
     </div>
 </main>

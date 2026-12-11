@@ -1,31 +1,29 @@
-# Current QA status (post-merge Boot 4.1.3 candidate)
-Date: 2026-12-11. GitHub Actions workflow: `Java and frontend verification` + local Windows verification on `chore/post-merge-production-hardening`.
+# Current QA status (`design/professional-ai-assistant` on Boot 4.1.3)
+Date: 2026-12-11. Verified locally on Windows (Java 21 / Spring Boot 4.1.3) against `stocksim_smoke_test` and Playwright fixtures.
 
-## Verified after final order-history sorting correction
+## Verified on `design/professional-ai-assistant` (latest changes)
 
-- **Java 21 & Spring Boot 4.1.3 (`mvn clean package`):** **PASS, 253 tests**, 0 failures, 0 errors, 0 skipped. Includes `OrderRepository.findByUserOrderByCreatedAtDescIdDesc` deterministic `createdAt DESC, id DESC` sorting and tied-timestamp regression coverage in `OrderServiceTest` (up from 252).
-- Targeted `OrderServiceTest` + `OrderControllerTest`: **PASS, 25 tests**, 0 failures, 0 errors, 0 skipped.
-- Spring Boot executable JAR (`target/simulator-0.1.0.jar`) rebuilt cleanly.
-- Production JavaScript syntax checks (`node --check`): **PASS** (all 11 static scripts).
-- **Live `/api/orders` descending check (`stocksim_smoke_test` + rebuilt Boot 4.1.3 JAR):** **PASS**.
+- **AI Assistant Redesign & Authoritative Financial Cards:** Dedicated full-width workspace (`assistant.html`, `css/assistant.css`, `js/assistant.js`) with isolated CSS, pure-string lossless `BigDecimal` card formatting, `Server-verified` / `Preview only` cards separated from `AI Commentary · Educational only`, safe DOM-only Markdown tables/code/lists, and accessible `aria-live` clipboard feedback.
+- **Structured Financial Response API:** Backward-compatible `AgentResponse.structuredData` (`StructuredToolData`) populated directly from successful server tool executions (`WALLET_BALANCE`, `PORTFOLIO_SUMMARY`, `HOLDINGS`, `ORDER_HISTORY`, `STOCK_INFORMATION`, `TRADE_PREVIEW`), bounded at 8 cards / 20 list items / 32,768 chars, with `@JsonFormat(shape = JsonFormat.Shape.STRING)` on all `BigDecimal` values.
+- **Java 21 & Spring Boot 4.1.3 (`mvn clean test` / `mvn clean package`):** **PASS, 259 tests**, 0 failures, 0 errors, 0 skipped (includes 6 new `StructuredAssistantResponseTest` cases covering the 32,768-char structured JSON budget).
+- **JavaScript Syntax (`node --check`):** **PASS** (all 11 static scripts + `qa/assistant-ui-qa.cjs`).
+- **Dedicated Assistant UI Suite (`qa/assistant-ui-qa.cjs`):**
+  - Microsoft Edge: **PASS**, 0 page errors, **0 Axe WCAG 2.1 AA violations**, 0 horizontal overflow across `1920`, `1440`, `1280`, `768`, `390`, and `360` px (light & dark).
+  - Opera GX: **PASS**, 0 page errors, **0 Axe WCAG 2.1 AA violations**.
+- **Full Multi-Page Browser QA (`qa/frontend-qa.cjs`):** **98/98 PASS** (Edge) and **98/98 PASS** (Opera GX).
+- **Live MySQL (`stocksim_smoke_test`) & All 6 Live Groq Tools:**
+  - `qa/live-qa.cjs`: **11/11 PASS** (`get_wallet_balance`, `get_portfolio`, `get_stock_information`, `preview_trade_proposal` verified live with `httpStatus: 200`, `success: true`, `financialStateUnchanged: true`).
+  - Targeted live Groq verification on `stocksim_smoke_test` for `get_holdings` (`kind: HOLDINGS`) and `get_order_history` (`kind: ORDER_HISTORY`): **PASS** (`HTTP 200`, `success: true`, `financialStateUnchanged: true` across all 6 financial tables).
 
-## Verified on Boot 4.1.3 candidate prior to final sorting correction
+## Previously recorded baseline results (prior to assistant redesign)
 
-- GitHub Actions MySQL 8.4 **ephemeral** service + executable JAR: PASS registration, CSRF/login, initial wallet, virtual top-up idempotency, BUY/SELL settlement, portfolio, CSV/PDF reports, and logout (`--spring.profiles.active=prod` `ddl-auto=validate` boot also PASS).
-- **Local live MySQL (`stocksim_smoke_test`) + packaged Boot 4.1.3 JAR:**
-  - `qa/live-qa.cjs`: **11/11 PASS** (registration, login transition, wallet/ledger, idempotent top-ups, BUY/SELL settlement, portfolio/holdings, order reconciliation, all 8 CSV/PDF reports, profile/password updates, logout, cross-user isolation).
-  - `qa/nonzero-pnl-qa.cjs`: **PASS** (natural market tick round-trip, nonzero realized P&L matched across UI, portfolio API, and MySQL).
-- **Live Groq AI on Boot 4.1.3:** Provider `/models` auth HTTP **200**; all **6/6** registered read-only tools (`get_wallet_balance`, `get_portfolio`, `get_holdings`, `get_order_history`, `get_stock_information`, `preview_trade_proposal`) verified **PASS** (HTTP 200, `success: true`) with **financial state unchanged** across all 6 financial tables (`wallets`, `wallet_transactions`, `orders`, `trades`, `holdings`, `payment_transactions`).
-- **Browser & Accessibility QA:**
-  - Microsoft Edge (`qa/frontend-qa.cjs`): **98/98 PASS**, 0 uncaught exceptions, **0 Axe WCAG 2.1 AA violations**.
-  - Opera GX (`qa/frontend-qa.cjs --opera`): **98/98 PASS**, 0 uncaught exceptions.
-- **Custom Exception-Handler Security Probes:** **9/9 PASS** (unauthenticated access, cross-user order/conversation isolation, malformed JSON, negative quantities, unknown/SQLi-like symbols, unsupported methods) — zero SQL errors, stack traces, file paths, or credentials leaked.
+- `chore/post-merge-production-hardening` (`mvn clean package` 253 tests, `qa/nonzero-pnl-qa.cjs` PASS, 9/9 security probes PASS, and GitHub Actions MySQL 8.4 + `prod` profile `ddl-auto=validate` smoke test).
 
-## Still unverified / blocked
+## Still unverified / limitations
 
-- **Existing real MySQL deployments (BLOCKED):** `db/manual/legacy-wallet-preflight.sql` could not complete locally because no verified backup copy with `wallets` exists on this host (`stock_trading_simulator_verify` lacks `wallets`). Run the preflight against a verified restore and reconcile missing wallets separately before any real deployment.
 - **Firefox and WebKit (UNAVAILABLE):** Not installed/blocked on this Windows host.
-- **Groq free-tier rate limits:** Back-to-back tool requests triggered `LLM_RATE_LIMIT_ERROR` until spaced; all 6 tools passed when spaced.
+- **AI-generated commentary:** Natural-language prose (`AgentResponse.message`) is generated by Groq (`openai/gpt-oss-120b`) and labeled as educational commentary; it is not guaranteed error-free, so authoritative numeric values are presented separately in `structuredData` cards.
+- **Groq free-tier rate limits:** Back-to-back requests can trigger `LLM_RATE_LIMIT_ERROR` unless spaced.
 - **Jackson 2 compatibility bridge:** `spring-boot-jackson2` is temporary. Plan a separate Jackson 3 migration with API and AI tool regressions.
 
 ## Historic record

@@ -2,6 +2,7 @@ package com.stocktrading.simulator.assistant.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stocktrading.simulator.assistant.client.model.ToolDefinition;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 import com.stocktrading.simulator.assistant.service.TradeProposalService;
 import com.stocktrading.simulator.assistant.service.dto.TradeProposalResponse;
 import com.stocktrading.simulator.assistant.tool.model.TradeProposalArgs;
@@ -9,6 +10,7 @@ import com.stocktrading.simulator.exception.ResourceNotFoundException;
 import com.stocktrading.simulator.model.OrderSide;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,8 +90,29 @@ public class TradeProposalTools extends AbstractAssistantTool {
             TradeProposalResponse response = tradeProposalService.generateProposal(
                     username, args.getSymbol(), side, args.getQuantity()
             );
+            StructuredToolData structured = StructuredToolData.of(
+                    TOOL_NAME,
+                    StructuredToolData.Kind.TRADE_PREVIEW,
+                    response.getGeneratedAt() != null ? response.getGeneratedAt() : Instant.now(),
+                    new StructuredToolData.TradePreviewSnapshot(
+                            response.getSymbol(),
+                            response.getCompanyName(),
+                            response.getSide() != null ? response.getSide().name() : null,
+                            response.getQuantity(),
+                            response.getEstimatedPrice(),
+                            response.getEstimatedTotalAmount(),
+                            response.getCurrency(),
+                            response.getCurrentWalletBalance(),
+                            response.getCurrentHoldingQuantity(),
+                            response.getIsExecutable(),
+                            response.getEstimatedBalanceAfter(),
+                            response.getValidationMessage(),
+                            response.getAdvisoryNotice(),
+                            response.getGeneratedAt()
+                    )
+            );
 
-            return ToolResult.success(serializeResult(response));
+            return ToolResult.success(serializeResult(response), structured);
         } catch (IllegalArgumentException | ResourceNotFoundException ex) {
             return ToolResult.error(ex.getMessage());
         } catch (Exception ex) {

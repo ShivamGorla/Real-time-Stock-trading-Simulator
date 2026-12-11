@@ -2,11 +2,13 @@ package com.stocktrading.simulator.assistant.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stocktrading.simulator.assistant.client.model.ToolDefinition;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 import com.stocktrading.simulator.assistant.tool.model.GetPortfolioArgs;
 import com.stocktrading.simulator.dto.PortfolioResponse;
 import com.stocktrading.simulator.service.PortfolioService;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -64,7 +66,26 @@ public class PortfolioTools extends AbstractAssistantTool {
         try {
             GetPortfolioArgs args = parseArguments(argumentsJson, GetPortfolioArgs.class, false);
             PortfolioResponse portfolio = portfolioService.getPortfolio(username, args.getIncludeClosed());
-            return ToolResult.success(serializeResult(portfolio));
+            int openCount = portfolio.getHoldings() != null ? portfolio.getHoldings().size() : 0;
+            StructuredToolData structured = StructuredToolData.of(
+                    TOOL_NAME,
+                    StructuredToolData.Kind.PORTFOLIO_SUMMARY,
+                    portfolio.getGeneratedAt() != null ? portfolio.getGeneratedAt() : Instant.now(),
+                    new StructuredToolData.PortfolioSnapshot(
+                            portfolio.getWalletBalance(),
+                            portfolio.getCurrency(),
+                            portfolio.getTotalInvestedValue(),
+                            portfolio.getTotalCurrentMarketValue(),
+                            portfolio.getTotalUnrealizedPnl(),
+                            portfolio.getTotalRealizedPnl(),
+                            portfolio.getTotalPnl(),
+                            portfolio.getUnrealizedReturnPercentage(),
+                            portfolio.getTotalAccountEquity(),
+                            openCount,
+                            portfolio.getGeneratedAt()
+                    )
+            );
+            return ToolResult.success(serializeResult(portfolio), structured);
         } catch (IllegalArgumentException ex) {
             return ToolResult.error(ex.getMessage());
         } catch (Exception ex) {

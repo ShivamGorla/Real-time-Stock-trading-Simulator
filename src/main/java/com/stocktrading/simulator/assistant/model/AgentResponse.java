@@ -16,6 +16,7 @@ public class AgentResponse {
     private String conversationId;
     private String message;
     private List<String> toolsUsed = new ArrayList<>();
+    private List<StructuredToolData> structuredData;
     private boolean success;
     private String error;
     private Instant timestamp;
@@ -28,16 +29,36 @@ public class AgentResponse {
                          boolean success,
                          String error,
                          Instant timestamp) {
+        this(conversationId, message, toolsUsed, null, success, error, timestamp);
+    }
+
+    public AgentResponse(String conversationId,
+                         String message,
+                         List<String> toolsUsed,
+                         List<StructuredToolData> structuredData,
+                         boolean success,
+                         String error,
+                         Instant timestamp) {
         this.conversationId = conversationId;
         this.message = message;
         this.toolsUsed = toolsUsed != null ? new ArrayList<>(toolsUsed) : new ArrayList<>();
+        this.structuredData = (structuredData != null && !structuredData.isEmpty())
+                ? new ArrayList<>(structuredData)
+                : null;
         this.success = success;
         this.error = error;
         this.timestamp = timestamp != null ? timestamp : Instant.now();
     }
 
     public static AgentResponse success(String conversationId, String message, List<String> toolsUsed) {
-        return new AgentResponse(conversationId, message, toolsUsed, true, null, Instant.now());
+        return new AgentResponse(conversationId, message, toolsUsed, null, true, null, Instant.now());
+    }
+
+    public static AgentResponse success(String conversationId,
+                                        String message,
+                                        List<String> toolsUsed,
+                                        List<StructuredToolData> structuredData) {
+        return new AgentResponse(conversationId, message, toolsUsed, structuredData, true, null, Instant.now());
     }
 
     public static AgentResponse error(String conversationId, String errorMessage, String errorCode) {
@@ -66,6 +87,16 @@ public class AgentResponse {
 
     public void setToolsUsed(List<String> toolsUsed) {
         this.toolsUsed = toolsUsed != null ? new ArrayList<>(toolsUsed) : new ArrayList<>();
+    }
+
+    public List<StructuredToolData> getStructuredData() {
+        return structuredData != null ? Collections.unmodifiableList(structuredData) : null;
+    }
+
+    public void setStructuredData(List<StructuredToolData> structuredData) {
+        this.structuredData = (structuredData != null && !structuredData.isEmpty())
+                ? new ArrayList<>(structuredData)
+                : null;
     }
 
     public boolean isSuccess() {

@@ -4,6 +4,8 @@ Real-Time Stock Trading Simulator — MCA Project.
 
 Practice buying and selling stocks with virtual money. No real money involved.
 
+Includes a read-only **AI Trading Assistant** (`/assistant.html`) with server-verified structured financial cards (wallet balance, portfolio summary, holdings, order history, stock quotes, and non-binding trade previews) rendered separately from educational AI commentary.
+
 ## Tech Stack
 
 - Java 21, Spring Boot 4.1.3, Maven

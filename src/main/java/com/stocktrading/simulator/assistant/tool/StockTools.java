@@ -2,6 +2,7 @@ package com.stocktrading.simulator.assistant.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stocktrading.simulator.assistant.client.model.ToolDefinition;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 import com.stocktrading.simulator.assistant.service.TradeProposalService;
 import com.stocktrading.simulator.assistant.tool.model.GetStockInformationArgs;
 import com.stocktrading.simulator.dto.StockResponse;
@@ -9,6 +10,7 @@ import com.stocktrading.simulator.exception.ResourceNotFoundException;
 import com.stocktrading.simulator.service.StockService;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -65,7 +67,23 @@ public class StockTools extends AbstractAssistantTool {
             }
             String normalizedSymbol = TradeProposalService.normalizeAndValidateSymbol(args.getSymbol());
             StockResponse response = stockService.getStockBySymbol(normalizedSymbol);
-            return ToolResult.success(serializeResult(response));
+            StructuredToolData structured = StructuredToolData.of(
+                    TOOL_NAME,
+                    StructuredToolData.Kind.STOCK_INFORMATION,
+                    response.getLastUpdated() != null ? response.getLastUpdated() : Instant.now(),
+                    new StructuredToolData.StockSnapshot(
+                            response.getSymbol(),
+                            response.getCompanyName(),
+                            response.getCurrentPrice(),
+                            response.getPreviousPrice(),
+                            response.getChange(),
+                            response.getChangePercent(),
+                            response.getCurrency(),
+                            response.isSimulated(),
+                            response.getLastUpdated()
+                    )
+            );
+            return ToolResult.success(serializeResult(response), structured);
         } catch (IllegalArgumentException | ResourceNotFoundException ex) {
             return ToolResult.error(ex.getMessage());
         } catch (Exception ex) {

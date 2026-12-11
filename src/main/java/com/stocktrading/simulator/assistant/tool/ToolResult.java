@@ -1,6 +1,7 @@
 package com.stocktrading.simulator.assistant.tool;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 
 /**
  * Structured encapsulation of an assistant tool execution result.
@@ -11,21 +12,27 @@ public class ToolResult {
     private final boolean success;
     private final String content;
     private final String errorMessage;
+    private final transient StructuredToolData structuredData;
 
-    private ToolResult(boolean success, String content, String errorMessage) {
+    private ToolResult(boolean success, String content, String errorMessage, StructuredToolData structuredData) {
         this.success = success;
         this.content = content;
         this.errorMessage = errorMessage;
+        this.structuredData = structuredData;
     }
 
     public static ToolResult success(String jsonContent) {
-        return new ToolResult(true, jsonContent != null ? jsonContent : "{}", null);
+        return new ToolResult(true, jsonContent != null ? jsonContent : "{}", null, null);
+    }
+
+    public static ToolResult success(String jsonContent, StructuredToolData structuredData) {
+        return new ToolResult(true, jsonContent != null ? jsonContent : "{}", null, structuredData);
     }
 
     public static ToolResult error(String errorMessage) {
         String safeError = errorMessage != null ? errorMessage : "Unknown tool execution error";
         String jsonError = "{\"error\":\"" + escapeJson(safeError) + "\"}";
-        return new ToolResult(false, jsonError, safeError);
+        return new ToolResult(false, jsonError, safeError, null);
     }
 
     public boolean isSuccess() {
@@ -38,6 +45,10 @@ public class ToolResult {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public StructuredToolData getStructuredData() {
+        return structuredData;
     }
 
     private static String escapeJson(String raw) {

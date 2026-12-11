@@ -6,6 +6,7 @@ import com.stocktrading.simulator.assistant.client.model.*;
 import com.stocktrading.simulator.assistant.config.AssistantProperties;
 import com.stocktrading.simulator.assistant.model.AgentResponse;
 import com.stocktrading.simulator.assistant.model.Conversation;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 import com.stocktrading.simulator.assistant.tool.ToolRegistry;
 import com.stocktrading.simulator.assistant.tool.ToolResult;
 import org.slf4j.Logger;
@@ -38,6 +39,8 @@ public class TradingAgentService {
     public static final int MAX_TOOL_CALLS_PER_TURN = 8;
     public static final int MAX_TOOL_RESULT_CHARS = 16_000;
     public static final int MAX_TURN_TOOL_RESULT_CHARS = 16_000;
+    public static final int MAX_STRUCTURED_CARDS = 8;
+    public static final int MAX_STRUCTURED_JSON_CHARS = 32_768;
     private static final String TRUNCATION_SUFFIX = "... [truncated]";
 
     private final LlmClient llmClient;
@@ -97,6 +100,8 @@ public class TradingAgentService {
 
             List<ToolDefinition> toolDefinitions = toolRegistry.getToolDefinitions();
             List<String> executedTools = new ArrayList<>();
+            List<StructuredToolData> collectedStructured = new ArrayList<>();
+            int structuredBudgetRemaining = MAX_STRUCTURED_JSON_CHARS;
             int iterations = 0;
 
             while (iterations < MAX_ITERATIONS) {
@@ -190,6 +195,15 @@ public class TradingAgentService {
                         log.debug("Agent executing requested tool '{}' with id '{}'", toolName, toolCallId);
 
                         ToolResult toolResult = toolRegistry.executeTool(toolName, username, toolArgs);
+                        if (toolResult.isSuccess()
+                                && toolResult.getStructuredData() != null
+                                && collectedStructured.size() < MAX_STRUCTURED_CARDS) {
+                            int approxBytes = toolResult.getContent() != null ? toolResult.getContent().length() : 0;
+                            if (approxBytes <= structuredBudgetRemaining) {
+                                collectedStructured.add(toolResult.getStructuredData());
+                                structuredBudgetRemaining -= approxBytes;
+                            }
+                        }
                         int remainingCalls = totalCalls - idx;
                         int perCallAllowance = Math.min(MAX_TOOL_RESULT_CHARS, Math.max(0, remainingTurnBudget / remainingCalls));
                         String boundedContent = truncateToLimit(toolResult.getContent(), perCallAllowance);
@@ -205,7 +219,7 @@ public class TradingAgentService {
                     // Final text completion response
                     String replyContent = assistantMessage.getContent() != null ? assistantMessage.getContent() : "";
                     conversation.addMessage(ChatMessage.assistant(replyContent));
-                    return AgentResponse.success(conversation.getId(), replyContent, executedTools);
+                    return AgentResponse.success(conversation.getId(), replyContent, executedTools, collectedStructured);
                 }
             }
 

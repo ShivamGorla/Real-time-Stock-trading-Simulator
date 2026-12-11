@@ -2,10 +2,13 @@ package com.stocktrading.simulator.assistant.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stocktrading.simulator.assistant.client.model.ToolDefinition;
+import com.stocktrading.simulator.assistant.model.StructuredToolData;
 import com.stocktrading.simulator.assistant.tool.model.EmptyArgs;
 import com.stocktrading.simulator.dto.WalletResponse;
 import com.stocktrading.simulator.service.WalletService;
 import org.springframework.stereotype.Component;
+
+import java.time.Instant;
 
 import java.util.Map;
 
@@ -57,7 +60,17 @@ public class WalletTools extends AbstractAssistantTool {
         try {
             parseArguments(argumentsJson, EmptyArgs.class, false);
             WalletResponse wallet = walletService.getWalletResponseByUsername(username);
-            return ToolResult.success(serializeResult(wallet));
+            StructuredToolData structured = StructuredToolData.of(
+                    TOOL_NAME,
+                    StructuredToolData.Kind.WALLET_BALANCE,
+                    Instant.now(),
+                    new StructuredToolData.WalletSnapshot(
+                            wallet.getBalance(),
+                            wallet.getCurrency(),
+                            wallet.getUpdatedAt() != null ? wallet.getUpdatedAt().toString() : null
+                    )
+            );
+            return ToolResult.success(serializeResult(wallet), structured);
         } catch (IllegalArgumentException ex) {
             return ToolResult.error(ex.getMessage());
         } catch (Exception ex) {
