@@ -9,19 +9,25 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, EmailVerificationGate verificationGate) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http,
+                                           EmailVerificationGate verificationGate,
+                                           SessionRegistry sessionRegistry) throws Exception {
         // Expose CSRF token in a cookie so client JS can read it
         CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();
         requestHandler.setCsrfRequestAttributeName(null);
@@ -57,12 +63,12 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 // Explicit public API endpoints: health check, public stock catalog (GET only), and auth flows
                 .requestMatchers(HttpMethod.GET, "/api/health", "/api/stocks/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/auth/verify-email").permitAll()
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/register",
                     "/api/auth/login",
                     "/api/auth/logout",
+                    "/api/auth/verify-email",
                     "/api/auth/resend-verification",
                     "/api/auth/forgot-password",
                     "/api/auth/reset-password"
@@ -81,8 +87,36 @@ public class SecurityConfig {
                 // Secure by default: no catch-all public access for any other /api/** or unrecognized route
                 .anyRequest().authenticated()
             )
+            .sessionManagement(session -> session
+                .sessionFixation(fixation -> fixation.changeSessionId())
+                .maximumSessions(-1)
+                .sessionRegistry(sessionRegistry)
+                .expiredSessionStrategy(event -> {
+                    HttpSession current = event.getRequest().getSession(false);
+                    if (current != null) {
+                        current.invalidate();
+                    }
+                    SecurityContextHolder.clearContext();
+                    event.getResponse().setStatus(HttpStatus.UNAUTHORIZED.value());
+                    event.getResponse().setContentType("application/json");
+                    event.getResponse().getWriter().write(
+                        "{\"code\":\"SESSION_EXPIRED\",\"error\":\"Your session is no longer valid. Please sign in again.\"}"
+                    );
+                })
+            )
             .exceptionHandling(exc -> exc
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                .accessDeniedHandler((req, res, ex) -> {
+                    res.setStatus(HttpStatus.FORBIDDEN.value());
+                    res.setContentType("application/json");
+                    if (ex instanceof CsrfException) {
+                        res.getWriter().write(
+                            "{\"code\":\"CSRF_INVALID\",\"error\":\"Your security token expired or is missing. Refresh the page and try again.\"}"
+                        );
+                    } else {
+                        res.getWriter().write("{\"code\":\"ACCESS_DENIED\",\"error\":\"Access denied.\"}");
+                    }
+                })
             )
             .formLogin(form -> form
                 .loginProcessingUrl("/api/auth/login")
@@ -94,14 +128,25 @@ public class SecurityConfig {
                         new RequestAttributeSecurityContextRepository().saveContext(empty, req, res);
                         HttpSession session = req.getSession(false);
                         if (session != null) {
+                            sessionRegistry.removeSessionInformation(session.getId());
                             session.invalidate();
                         }
                         res.setStatus(HttpStatus.FORBIDDEN.value());
+                        res.setContentType("application/json");
+                        res.getWriter().write(
+                            "{\"code\":\"EMAIL_NOT_VERIFIED\",\"error\":\"Please verify your email first. Check your inbox for the link, or request a new one from the Forgot password page.\"}"
+                        );
                         return;
                     }
                     res.setStatus(HttpStatus.OK.value());
                 })
-                .failureHandler((req, res, exc) -> res.setStatus(HttpStatus.UNAUTHORIZED.value()))
+                .failureHandler((req, res, exc) -> {
+                    res.setStatus(HttpStatus.UNAUTHORIZED.value());
+                    res.setContentType("application/json");
+                    res.getWriter().write(
+                        "{\"code\":\"INVALID_CREDENTIALS\",\"error\":\"That username and password don't match. Check both and try again.\"}"
+                    );
+                })
             )
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")
@@ -116,5 +161,15 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    @Bean
+    public HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
     }
 }

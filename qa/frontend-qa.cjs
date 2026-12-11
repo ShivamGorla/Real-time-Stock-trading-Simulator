@@ -41,7 +41,7 @@ async function main() {
     let stocks = [stock('INFY', 1500), stock('TCS', 3000)];
     let portfolio = { walletBalance: 100000, totalInvestedValue: 0, totalCurrentMarketValue: 0, totalPnl: 0, totalAccountEquity: 100000, totalRealizedPnl: 0, totalUnrealizedPnl: 0, holdings: [] };
     let orders = [], calls = [];
-    let orderFailure = null, topupFailure = false, assistantFailure = false, historyDelay = false, failedLogout = false, offline = false, slowPortfolio = false, tradeUpdatesPortfolio = false, unauthenticated = false, loginStatus = 200;
+    let orderFailure = null, topupFailure = false, assistantFailure = false, historyDelay = false, failedLogout = false, offline = false, slowPortfolio = false, tradeUpdatesPortfolio = false, unauthenticated = false, loginStatus = 200, loginBody = null;
 
     await page.route('https://**', route => route.abort());
     await page.route('**/api/**', async route => {
@@ -50,7 +50,14 @@ async function main() {
         try { body = request.postDataJSON(); } catch { body = request.postData(); }
         calls.push({ pathname, method: request.method(), body, key: request.headers()['idempotency-key'] });
         if (offline) return route.abort();
-        if (pathname === '/api/auth/login') return route.fulfill({ status: loginStatus, body: '' });
+        if (pathname === '/api/auth/login') {
+            if (loginBody) return route.fulfill({ status: loginStatus, json: loginBody });
+            return route.fulfill({ status: loginStatus, body: '' });
+        }
+        if (pathname === '/api/auth/verify-email') {
+            if (request.method() !== 'POST') return route.fulfill({ status: 405, json: { error: 'Method Not Allowed' } });
+            return route.fulfill({ status: 200, json: { message: 'Email verified. You can sign in.' } });
+        }
         if (pathname === '/api/user/me') {
             if (unauthenticated) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
             return route.fulfill({ json: user });
@@ -149,6 +156,40 @@ async function main() {
         assert(page.url().includes('/login.html'));
         assert.equal(await page.locator('#login-form button[type=submit]').isEnabled(), true);
         loginStatus = 200;
+    });
+
+    await test('Login 403 distinguishes EMAIL_NOT_VERIFIED vs CSRF_INVALID vs generic 403', async () => {
+        loginStatus = 403;
+        loginBody = { code: 'CSRF_INVALID', error: 'Your security token expired or is missing. Refresh the page and try again.' };
+        await page.locator('#username').fill('u1'); await page.locator('#password').fill('p1');
+        await page.locator('#login-form button[type=submit]').click();
+        await page.waitForFunction(() => document.getElementById('form-error')?.textContent.includes('security token'));
+        assert(!((await page.locator('#form-error').textContent()) || '').toLowerCase().includes('verify your email'));
+
+        loginBody = { code: 'ACCESS_DENIED', error: 'Access denied.' };
+        await page.locator('#username').fill('u1'); await page.locator('#password').fill('p1');
+        await page.locator('#login-form button[type=submit]').click();
+        await page.waitForFunction(() => document.getElementById('form-error')?.textContent.includes('Access denied'));
+
+        loginBody = { code: 'EMAIL_NOT_VERIFIED', error: 'Please verify your email first.' };
+        await page.locator('#username').fill('u1'); await page.locator('#password').fill('p1');
+        await page.locator('#login-form button[type=submit]').click();
+        await page.waitForFunction(() => document.getElementById('form-error')?.textContent.includes('verify your email'));
+        loginStatus = 200;
+        loginBody = null;
+    });
+
+    await test('verify-email.html GET does not auto-submit; explicit button click sends POST', async () => {
+        const beforeVerifyCalls = calls.filter(c => c.pathname === '/api/auth/verify-email').length;
+        await page.goto(baseURL + '/verify-email.html?token=tok123');
+        await page.waitForSelector('#confirm-verify-btn');
+        assert.equal(calls.filter(c => c.pathname === '/api/auth/verify-email').length, beforeVerifyCalls);
+        await page.locator('#confirm-verify-btn').click();
+        await page.waitForFunction(() => document.getElementById('result')?.textContent.includes('Email verified'));
+        const afterCalls = calls.filter(c => c.pathname === '/api/auth/verify-email');
+        assert.equal(afterCalls.length, beforeVerifyCalls + 1);
+        assert.equal(afterCalls.at(-1).method, 'POST');
+        await page.goto(baseURL + '/login.html');
     });
 
     await test('Successful login displays branded transition overlay and redirects to dashboard', async () => {

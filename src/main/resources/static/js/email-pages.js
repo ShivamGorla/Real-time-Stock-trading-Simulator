@@ -21,11 +21,25 @@ document.addEventListener('DOMContentLoaded', function () {
     var token = new URLSearchParams(window.location.search).get('token');
 
     var verify = document.getElementById('verify-status');
-    if (verify) {
-        if (!token) return say('This link is missing its token.', false);
-        call('GET', '/api/auth/verify-email?token=' + encodeURIComponent(token)).then(function (r) {
-            say(r.ok ? r.body.message : msg(r.body, 'Could not verify your email.'), r.ok);
-        }).catch(function () { say('Can’t reach the server.', false); });
+    var verifyBtn = document.getElementById('confirm-verify-btn');
+    if (verify && verifyBtn) {
+        if (!token) {
+            verifyBtn.disabled = true;
+            say('This link is missing its token.', false);
+        } else {
+            // Ensure CSRF cookie is issued on GET without consuming the verification token.
+            if (!csrf()) { fetch('/api/health').catch(function () {}); }
+            verifyBtn.addEventListener('click', function () {
+                verifyBtn.disabled = true;
+                call('POST', '/api/auth/verify-email', { token: token }).then(function (r) {
+                    say(r.ok ? r.body.message : msg(r.body, 'Could not verify your email.'), r.ok);
+                    if (!r.ok) verifyBtn.disabled = false;
+                }).catch(function () {
+                    say('Can’t reach the server.', false);
+                    verifyBtn.disabled = false;
+                });
+            });
+        }
     }
 
     // forgot-password.html: two buttons share one email field

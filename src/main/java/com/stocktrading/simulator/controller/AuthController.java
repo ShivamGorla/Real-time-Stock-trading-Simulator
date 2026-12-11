@@ -1,7 +1,7 @@
 package com.stocktrading.simulator.controller;
 
 import com.stocktrading.simulator.dto.RegisterRequest;
-import com.stocktrading.simulator.dto.UserResponse;
+import com.stocktrading.simulator.dto.RegistrationAckResponse;
 import com.stocktrading.simulator.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -22,7 +22,8 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userService.registerUser(request));
+    public ResponseEntity<RegistrationAckResponse> register(@Valid @RequestBody RegisterRequest request) {
+        userService.registerUser(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(RegistrationAckResponse.accepted());
     }
 }

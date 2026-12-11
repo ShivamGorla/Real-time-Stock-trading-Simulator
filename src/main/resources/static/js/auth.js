@@ -115,7 +115,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (loginForm) {
         var params = new URLSearchParams(window.location.search);
         if (params.get('registered') === 'true') {
-            showAlert(document.getElementById('form-success'), 'Account created. Sign in to open your dashboard.');
+            showAlert(document.getElementById('form-success'),
+                'If registration can be completed using the supplied details, you can sign in or follow any verification instructions for your account.');
+        } else if (params.get('passwordChanged') === 'true') {
+            showAlert(document.getElementById('form-success'),
+                'Password updated. Sign in again with your new password.');
         }
 
         loginForm.addEventListener('submit', function (e) {
@@ -157,9 +161,17 @@ document.addEventListener('DOMContentLoaded', function () {
                         window.location.href = '/dashboard.html';
                     }
                 } else if (res.status === 403) {
-                    showAlert(errorDiv, 'Please verify your email first. Check your inbox for the link, or request a new one from the Forgot password page.');
-                    pass.value = '';
-                    setBusy(btn, false);
+                    return res.json().catch(function () { return null; }).then(function (body) {
+                        if (body && body.code === 'EMAIL_NOT_VERIFIED') {
+                            showAlert(errorDiv, body.error || 'Please verify your email first. Check your inbox for the link, or request a new one from the Forgot password page.');
+                        } else if (body && body.code === 'CSRF_INVALID') {
+                            showAlert(errorDiv, body.error || 'Your security token expired or is missing. Refresh the page and try again.');
+                        } else {
+                            showAlert(errorDiv, (body && body.error) || 'Sign in was blocked (HTTP 403). Refresh the page and try again.');
+                        }
+                        pass.value = '';
+                        setBusy(btn, false);
+                    });
                 } else if (res.status === 401) {
                     showAlert(errorDiv, 'That username and password don’t match. Check both and try again.');
                     pass.value = '';

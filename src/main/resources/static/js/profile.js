@@ -145,7 +145,8 @@ document.addEventListener('DOMContentLoaded', function () {
             { currentPassword: cur, newPassword: next, confirmNewPassword: conf }).then(function (r) {
             if (!r.ok) return say(errorText(r.body, 'Could not change your password.'), false);
             form.reset();
-            say('Password changed.', true);
+            say('Password changed. Redirecting to sign in…', true);
+            setTimeout(function () { window.location.href = '/login.html?passwordChanged=true'; }, 600);
         });
     });
 

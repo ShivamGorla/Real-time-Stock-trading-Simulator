@@ -55,23 +55,43 @@ public class UserService implements UserDetailsService {
         if (!request.getPassword().equals(request.getConfirmPassword())) {
             throw new IllegalArgumentException("Passwords do not match");
         }
-        if (userRepository.existsByUsername(request.getUsername())) {
-            throw new IllegalArgumentException("Username is already taken");
+        IdentityNormalizer.validateBcryptByteLength(request.getPassword());
+
+        String normalizedName = IdentityNormalizer.normalizeDisplayName(request.getName());
+        String normalizedUsername = IdentityNormalizer.normalizeUsername(request.getUsername());
+        String normalizedEmail = IdentityNormalizer.normalizeEmail(request.getEmail());
+
+        if (normalizedName == null || normalizedName.isBlank()) {
+            throw new IllegalArgumentException("Name is required");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("Email is already registered");
+        if (normalizedUsername == null || normalizedUsername.length() < 3 || normalizedUsername.length() > 50) {
+            throw new IllegalArgumentException("Username must be between 3 and 50 characters");
+        }
+        if (userRepository.existsByUsername(normalizedUsername)) {
+            throw new IllegalArgumentException("Username is already taken");
         }
 
         String passwordHash = passwordEncoder.encode(request.getPassword());
+
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            // Externally indistinguishable response: no duplicate user, no wallet credit, no existing-account leakage.
+            return UserResponse.forRegistration(
+                publicUserIdGenerator.next(),
+                normalizedName,
+                normalizedUsername,
+                normalizedEmail,
+                WalletService.INITIAL_BALANCE
+            );
+        }
 
         for (int attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt++) {
             boolean[] userPersisted = {false};
             try {
                 RegistrationResult result = transactionTemplate.execute(status -> {
                     User user = new User(
-                        request.getName(),
-                        request.getUsername(),
-                        request.getEmail(),
+                        normalizedName,
+                        normalizedUsername,
+                        normalizedEmail,
                         passwordHash
                     );
                     user.setPublicUserId(publicUserIdGenerator.next());
@@ -86,18 +106,30 @@ public class UserService implements UserDetailsService {
 
                 if (result != null) {
                     emailAuthService.sendVerificationEmail(result.user());
-                    return new UserResponse(result.user(), result.balance());
+                    return UserResponse.forRegistration(
+                        result.user().getPublicUserId(),
+                        result.user().getName(),
+                        result.user().getUsername(),
+                        result.user().getEmail(),
+                        result.balance()
+                    );
                 }
             } catch (DataIntegrityViolationException e) {
                 if (userPersisted[0]) {
                     // Wallet/ledger creation failed after user flush — transaction rolled back; propagate failure.
                     throw e;
                 }
-                if (userRepository.existsByUsername(request.getUsername())) {
+                if (userRepository.existsByUsername(normalizedUsername)) {
                     throw new IllegalArgumentException("Username is already taken");
                 }
-                if (userRepository.existsByEmail(request.getEmail())) {
-                    throw new IllegalArgumentException("Email is already registered");
+                if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+                    return UserResponse.forRegistration(
+                        publicUserIdGenerator.next(),
+                        normalizedName,
+                        normalizedUsername,
+                        normalizedEmail,
+                        WalletService.INITIAL_BALANCE
+                    );
                 }
                 // Otherwise public_user_id collided concurrently; retry with a fresh candidate.
             }
@@ -107,7 +139,8 @@ public class UserService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        User user = userRepository.findByUsername(username)
+        String normalized = IdentityNormalizer.normalizeUsername(username);
+        User user = userRepository.findByUsername(normalized)
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
         return new org.springframework.security.core.userdetails.User(

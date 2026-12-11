@@ -86,8 +86,8 @@ class ProfileAndPublicIdIntegrationTest {
                          "password":"password123","confirmPassword":"password123","publicUserId":100000}
                         """.formatted(i, uname, uname)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.publicUserId").isNumber())
-                .andExpect(jsonPath("$.virtualBalance").value(100000.00));
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.publicUserId").doesNotExist());
 
             User u = userRepository.findByUsername(uname).orElseThrow();
             assertThat(u.getPublicUserId()).isBetween(100_000, 999_999);

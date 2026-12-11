@@ -80,8 +80,10 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("testuser"))
-                .andExpect(jsonPath("$.virtualBalance").value(100000.0));
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.message").exists())
+                .andExpect(jsonPath("$.publicUserId").doesNotExist())
+                .andExpect(jsonPath("$.virtualBalance").doesNotExist());
 
         assertTrue(userRepository.existsByUsername("testuser"));
         User createdUser = userRepository.findByUsername("testuser").orElseThrow();
@@ -153,13 +155,14 @@ class AuthControllerTest {
         req.setPassword("password123");
         req.setConfirmPassword("password123");
 
-        // 1. Registration response shows 100000.00 INR
+        // 1. Registration returns neutral acknowledgement without disclosing account details
         mockMvc.perform(post("/api/auth/register")
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.virtualBalance").value(100000.00));
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.virtualBalance").doesNotExist());
 
         // 2. GET /api/user/me shows the same balance
         mockMvc.perform(get("/api/user/me"))

@@ -29,6 +29,29 @@ public class UserResponse {
         this(user, BigDecimal.ZERO);
     }
 
+    private UserResponse() {}
+
+    /**
+     * Externally consistent registration response omitting internal DB primary key {@code id}
+     * so new and duplicate-email registrations cannot be distinguished.
+     */
+    public static UserResponse forRegistration(Integer publicUserId,
+                                               String name,
+                                               String username,
+                                               String email,
+                                               BigDecimal virtualBalance) {
+        UserResponse resp = new UserResponse();
+        resp.id = null;
+        resp.publicUserId = publicUserId;
+        resp.name = name;
+        resp.username = username;
+        resp.email = email;
+        resp.emailVerified = false;
+        resp.createdAt = LocalDateTime.now();
+        resp.virtualBalance = virtualBalance != null ? virtualBalance : BigDecimal.ZERO;
+        return resp;
+    }
+
     public Long getId() { return id; }
     public Integer getPublicUserId() { return publicUserId; }
     public String getName() { return name; }
