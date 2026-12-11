@@ -23,8 +23,8 @@
       "name": "Market page: BUY cancellation and confirmed BUY INFY; holdings/WAC/equity reconcile with SQL",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1897.26,
-        "walletBalance": 97205.48,
+        "executionPrice": 2004.42,
+        "walletBalance": 96991.16,
         "quantity": 2
       }
     },
@@ -32,8 +32,8 @@
       "name": "Market page: confirmed SELL INFY updates realized/unrealized P&L and SQL balance",
       "status": "PASS",
       "evidence": {
-        "executionPrice": 1897.26,
-        "walletBalance": 99102.74,
+        "executionPrice": 2004.42,
+        "walletBalance": 98995.58,
         "realizedPnl": 0,
         "unrealizedPnl": 0
       }
@@ -55,7 +55,7 @@
         {
           "report": "profile",
           "format": "pdf",
-          "bytes": 1324,
+          "bytes": 1325,
           "status": 200
         },
         {
@@ -85,13 +85,13 @@
         {
           "report": "portfolio",
           "format": "csv",
-          "bytes": 100,
+          "bytes": 103,
           "status": 200
         },
         {
           "report": "portfolio",
           "format": "pdf",
-          "bytes": 1286,
+          "bytes": 1291,
           "status": 200
         }
       ]
@@ -114,8 +114,8 @@
         "statuses": [
           200,
           200,
-          200,
-          409
+          409,
+          200
         ]
       }
     },
@@ -207,12 +207,12 @@
     },
     {
       "method": "GET",
-      "path": "/api/orders",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/portfolio",
+      "path": "/api/orders",
       "status": 200
     },
     {
@@ -227,17 +227,17 @@
     },
     {
       "method": "GET",
-      "path": "/api/stocks",
-      "status": 200
-    },
-    {
-      "method": "GET",
       "path": "/api/portfolio",
       "status": 200
     },
     {
       "method": "GET",
       "path": "/api/orders",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/stocks",
       "status": 200
     },
     {
@@ -252,12 +252,12 @@
     },
     {
       "method": "GET",
-      "path": "/api/orders",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/portfolio",
+      "path": "/api/orders",
       "status": 200
     },
     {
@@ -272,12 +272,12 @@
     },
     {
       "method": "GET",
-      "path": "/api/portfolio",
+      "path": "/api/orders",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/orders",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
@@ -377,12 +377,12 @@
     },
     {
       "method": "GET",
-      "path": "/api/orders",
+      "path": "/api/portfolio",
       "status": 200
     },
     {
       "method": "GET",
-      "path": "/api/portfolio",
+      "path": "/api/orders",
       "status": 200
     },
     {
@@ -405,11 +405,10 @@
     "httpStatus": 200,
     "toolsUsed": [
       "get_wallet_balance",
-      "get_stock_information",
       "get_portfolio",
       "preview_trade_proposal"
     ],
     "financialStateUnchanged": true
   },
-  "sqlFinal": "99552.74\t1\t1897.260000\t0.00\t4\t2\t8"
+  "sqlFinal": "99445.58\t1\t2004.420000\t0.00\t4\t2\t8"
 }

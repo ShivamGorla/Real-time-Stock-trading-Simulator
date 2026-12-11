@@ -1,29 +1,36 @@
-# Current QA status (`design/professional-ai-assistant` on Boot 4.1.3)
+# Current QA status (`design/animated-ai-chat` on Boot 4.1.3)
 Date: 2026-12-11. Verified locally on Windows (Java 21 / Spring Boot 4.1.3) against `stocksim_smoke_test` and Playwright fixtures.
 
-## Verified on `design/professional-ai-assistant` (latest changes)
+## Verified on `design/animated-ai-chat` (latest changes)
 
-- **AI Assistant Redesign & Authoritative Financial Cards:** Dedicated full-width workspace (`assistant.html`, `css/assistant.css`, `js/assistant.js`) with isolated CSS, pure-string lossless `BigDecimal` card formatting, `Server-verified` / `Preview only` cards separated from `AI Commentary · Educational only`, safe DOM-only Markdown tables/code/lists, and accessible `aria-live` clipboard feedback.
-- **Structured Financial Response API:** Backward-compatible `AgentResponse.structuredData` (`StructuredToolData`) populated directly from successful server tool executions (`WALLET_BALANCE`, `PORTFOLIO_SUMMARY`, `HOLDINGS`, `ORDER_HISTORY`, `STOCK_INFORMATION`, `TRADE_PREVIEW`), bounded at 8 cards / 20 list items / 32,768 serialized `structuredData` JSON characters (with `structuredDataTruncated` notice when omitted), and `@JsonFormat(shape = JsonFormat.Shape.STRING)` on all `BigDecimal` values.
-- **Java 21 & Spring Boot 4.1.3 (`mvn clean test` / `mvn clean package`):** **PASS, 259 tests**, 0 failures, 0 errors, 0 skipped (includes 6 `StructuredAssistantResponseTest` cases exercising the 32,768-char serialized array budget, oversized single-card rejection, and large-LLM-payload independence).
-- **JavaScript Syntax (`node --check`):** **PASS** (all 11 static scripts + `qa/assistant-ui-qa.cjs`).
-- **Dedicated Assistant UI Suite (`qa/assistant-ui-qa.cjs`):**
-  - Microsoft Edge: **PASS**, 0 page errors, **0 Axe WCAG 2.1 AA violations**, 0 horizontal overflow across `1920`, `1440`, `1280`, `768`, `390`, and `360` px (light & dark).
-  - Opera GX: **PASS**, 0 page errors, **0 Axe WCAG 2.1 AA violations**.
-- **Full Multi-Page Browser QA (`qa/frontend-qa.cjs`):** **98/98 PASS** (Edge) and **98/98 PASS** (Opera GX).
+- **Progressive Client-Side AI Chat Animations:**
+  - `assistant.js` / `assistant.css` / `assistant.html` implement client-side progressive revelation of the complete `AgentResponse` payload via `requestAnimationFrame` (this is **not** genuine token streaming from Groq; backend APIs, SSE/WebSockets, and financial calculations are unchanged).
+  - Safe DOM-only Markdown rendering runs once up front; text nodes reveal incrementally with a blinking cursor (`.chat-typing-cursor`), while `.md-table-wrap`, `.md-code-block`, and `.md-hr` reveal as complete logical blocks so raw Markdown or table separators never flash.
+  - Adaptive timing: measured end-to-end reveal durations in `qa/assistant-ui-qa.cjs` — Edge: short `164ms`, medium `484ms`, long (with `150ms` simulated delay) `882ms`; Opera GX: short `166ms`, medium `486ms`, long `880ms`.
+  - Message, card, and interaction polish: user entrance (`180ms`), assistant entrance (`220ms`), `"Preparing your response…"` avatar/three-dot loading indicator, staggered `.fin-card` entrances (`240ms`, `55ms` stagger, exact server values never animated), `"Show full"` instant-reveal control, send button press feedback, copy checkmark animation, `↓ Latest` scroll button transition, and New Chat welcome entrance (`220ms`).
+  - **Reduced-motion & Accessibility:** `prefers-reduced-motion: reduce` disables animations/cursor and renders full responses immediately; `#assistant-messages` sets `aria-live="off"` (`aria-busy="true"`) during character reveal and restores `aria-live="polite"` (`aria-busy="false"`) on completion or reset.
+- **20-Conversation Stress & Lifecycle Results (`qa/assistant-ui-qa.cjs`):**
+  - Edge & Opera GX: **PASS**, `0` page errors, **`0` Axe WCAG 2.1 AA violations**, `longTasks: 0` across 20 consecutive long-response resets (`cursors: 0`, `bubbles: 2`), `0` horizontal overflow across `1920`, `1440`, `1280`, `768`, `390`, and `360` px.
+  - Measured CLS inside `.chat-log` (`singleRevealCls: 0.4011` Edge / `0.3828` Opera GX; `resetLoopCls: 0.3646`) reflects progressive block expansion and `.chat-meta` downward shift within the scrollable thread; `.assistant-composer-bar` remains stationary.
+  - Verified `"Show full"`, partial-reveal Copy, New Chat mid-reveal cancellation, overlapping message auto-finish, `AbortError` timeout recovery, background-tab `visibilitychange` restoration, HTTP `401`/`429`/`503`/`EMPTY_RESPONSE`, scroll-up pause + `↓ Latest`, and Back/Forward navigation.
+- **Full Multi-Page Browser QA (`qa/frontend-qa.cjs`):** **98/98 PASS** (Edge) and **98/98 PASS** (Opera GX) — **196/196 combined**.
+- **Java 21 & Spring Boot 4.1.3 (`mvn clean package`):** **PASS, 259 tests**, 0 failures, 0 errors, 0 skipped.
+- **JavaScript Syntax (`node --check`):** **PASS** (`assistant.js`, `qa/assistant-ui-qa.cjs`, `qa/frontend-qa.cjs`).
 - **Live MySQL (`stocksim_smoke_test`) & All 6 Live Groq Tools:**
-  - `qa/live-qa.cjs`: **11/11 PASS** (`get_wallet_balance`, `get_portfolio`, `get_stock_information`, `preview_trade_proposal` verified live with `httpStatus: 200`, `success: true`, `financialStateUnchanged: true`).
-  - Targeted live Groq verification on `stocksim_smoke_test` for `get_holdings` (`kind: HOLDINGS`) and `get_order_history` (`kind: ORDER_HISTORY`): **PASS** (`HTTP 200`, `success: true`, `financialStateUnchanged: true` across all 6 financial tables).
+  - `qa/live-qa.cjs`: **11/11 PASS** (`ai.status: PASS`, `financialStateUnchanged: true`).
+  - Live Groq 6-tool verification against `stocksim_smoke_test`: `get_wallet_balance`, `get_portfolio`, `get_holdings`, `get_order_history`, `get_stock_information`, and `preview_trade_proposal` all returned HTTP `200`, `success: true`, matching structured financial cards, and **`financialStateUnchanged: true`** across all 6 financial tables (`wallets`, `wallet_transactions`, `orders`, `trades`, `holdings`, `payment_transactions`).
 
-## Previously recorded baseline results (prior to assistant redesign)
+## Previously recorded baseline results (prior to animation release)
 
-- `chore/post-merge-production-hardening` (`mvn clean package` 253 tests, `qa/nonzero-pnl-qa.cjs` PASS, 9/9 security probes PASS, and GitHub Actions MySQL 8.4 + `prod` profile `ddl-auto=validate` smoke test).
+- `design/professional-ai-assistant` (PR #4): Authoritative `StructuredToolData` cards, 32,768-char serialized JSON budget, and 259/259 Maven tests.
+- `chore/post-merge-production-hardening` (PR #3): 253 Maven tests, `qa/nonzero-pnl-qa.cjs` PASS, 9/9 security probes PASS, and GitHub Actions MySQL 8.4 + `prod` profile `ddl-auto=validate` smoke test.
 
 ## Still unverified / limitations
 
+- **Not genuine token streaming:** Progressive reveal animates the complete `AgentResponse` JSON on the client; Groq latency still occurs while `"Preparing your response…"` is shown.
 - **Firefox and WebKit (UNAVAILABLE):** Not installed/blocked on this Windows host.
-- **AI-generated commentary:** Natural-language prose (`AgentResponse.message`) is generated by Groq (`openai/gpt-oss-120b`) and labeled as educational commentary; it is not guaranteed error-free, so authoritative numeric values are presented separately in `structuredData` cards.
-- **Groq free-tier rate limits:** Back-to-back requests can trigger `LLM_RATE_LIMIT_ERROR` unless spaced.
+- **AI-generated commentary:** Natural-language prose (`AgentResponse.message`) is generated by Groq (`openai/gpt-oss-120b`) and labeled as educational commentary; authoritative numeric values are presented separately in `structuredData` cards.
+- **Groq free-tier rate limits:** Back-to-back requests can trigger `LLM_RATE_LIMIT_ERROR` unless spaced (`#assistant-error` recovers cleanly).
 - **Jackson 2 compatibility bridge:** `spring-boot-jackson2` is temporary. Plan a separate Jackson 3 migration with API and AI tool regressions.
 
 ## Historic record
