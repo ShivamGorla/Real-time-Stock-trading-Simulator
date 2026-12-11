@@ -25,7 +25,7 @@ Run the [read-only preflight SQL](db/manual/legacy-wallet-preflight.sql) against
 **verified backup/restore**, not an active database. The normal local profile
 retains schema auto-update; the `prod` profile is validation-only.
 
-GitHub Actions runs the Java 21 Maven test suite and JavaScript syntax checks
+GitHub Actions runs the Java 21 Maven test suite, JavaScript syntax checks, and a packaged-JAR smoke test against disposable MySQL 8.4
 for each PR to `main`. Do not deploy an unverified dependency upgrade.
 
 ## Database Setup
