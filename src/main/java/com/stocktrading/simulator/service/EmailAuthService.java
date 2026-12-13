@@ -83,6 +83,7 @@ public class EmailAuthService {
         );
         tokens.invalidateOutstanding(user, AuthToken.Type.RESET_PASSWORD);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.incrementCredentialVersion();
         user.setEmailVerified(true); // the reset link proved control of the mailbox
         sessionRevocationService.revokeAfterCommit(user.getUsername());
     }

@@ -287,9 +287,11 @@ async function main() {
                     assert.equal(stillPending?.id, p.id, 'Auth/CSRF failure during recovery must not discard clientOrderId');
                 }
             }
+            const buyPostsBeforeReconcile = calls.filter(c => c.pathname === '/api/orders/buy').length;
             orders.push({ id: orders.length + 1, clientOrderId: p.id, side: 'BUY', symbol: 'INFY', quantity: 1, status: 'EXECUTED', executionPrice: 1500, createdAt: new Date().toISOString() });
             await page.locator('#trade-order-reconcile').click();
             await page.locator('#trade-order-reconcile').waitFor({ state: 'hidden' });
+            assert.equal(calls.filter(c => c.pathname === '/api/orders/buy').length, buyPostsBeforeReconcile);
         }
         orderFailure = null;
     });
@@ -504,7 +506,8 @@ async function main() {
             };
         });
         const baseline = await measureHeader();
-        assert.equal(baseline.headerVt, 'site-header');
+        const supportsVt = await page.evaluate(() => 'viewTransitionName' in document.documentElement.style);
+        if (supportsVt) assert.equal(baseline.headerVt, 'site-header');
         for (let i = 1; i < navOrder.length; i++) {
             await page.locator(`#site-nav a[href="${navOrder[i]}"]`).click();
             await page.waitForURL('**' + navOrder[i]);

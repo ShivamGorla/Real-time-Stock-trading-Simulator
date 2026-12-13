@@ -42,6 +42,57 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // complete-registration.html: Step 1 explicit POST confirms email; Step 2 creates account
+    var confirmRegBtn = document.getElementById('confirm-reg-email-btn');
+    var completeRegForm = document.getElementById('complete-reg-form');
+    if (confirmRegBtn && completeRegForm) {
+        if (!token) {
+            confirmRegBtn.disabled = true;
+            say('This link is missing its token.', false);
+        } else {
+            if (!csrf()) { fetch('/api/health').catch(function () {}); }
+            confirmRegBtn.addEventListener('click', function () {
+                confirmRegBtn.disabled = true;
+                call('POST', '/api/auth/register/confirm-email', { token: token }).then(function (r) {
+                    if (r.ok && r.body && r.body.verified) {
+                        confirmRegBtn.hidden = true;
+                        document.getElementById('verified-reg-email').textContent = r.body.email || '';
+                        completeRegForm.hidden = false;
+                        out.hidden = true;
+                    } else {
+                        say(msg(r.body, 'Could not confirm your email.'), false);
+                        confirmRegBtn.disabled = false;
+                    }
+                }).catch(function () {
+                    say('Can’t reach the server.', false);
+                    confirmRegBtn.disabled = false;
+                });
+            });
+            completeRegForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                var btn = completeRegForm.querySelector('[type="submit"]');
+                btn.disabled = true;
+                call('POST', '/api/auth/register/complete', {
+                    token: token,
+                    name: document.getElementById('reg-name').value.trim(),
+                    username: document.getElementById('reg-username').value.trim(),
+                    password: document.getElementById('reg-password').value,
+                    confirmPassword: document.getElementById('reg-confirm-password').value
+                }).then(function (r) {
+                    if (r.ok) {
+                        window.location.href = '/login.html?registered=true';
+                        return;
+                    }
+                    say(msg(r.body, 'Could not create your account.'), false);
+                    btn.disabled = false;
+                }).catch(function () {
+                    say('Can’t reach the server.', false);
+                    btn.disabled = false;
+                });
+            });
+        }
+    }
+
     // forgot-password.html: two buttons share one email field
     var emailForm = document.getElementById('email-form');
     if (emailForm) {

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>Complete registration | StockSim</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/theme.js"></script>
+</head>
+<body>
+<main class="auth-main" id="main">
+    <div class="auth-form-wrap">
+        <h1>Confirm your email</h1>
+        <p id="complete-reg-status">Click below to confirm your email address and finish creating your account.</p>
+        <button id="confirm-reg-email-btn" type="button" class="btn btn-primary btn-block">Confirm email address</button>
+
+        <form id="complete-reg-form" novalidate hidden>
+            <p class="auth-subtitle">Verified email: <strong id="verified-reg-email"></strong></p>
+            <div class="field">
+                <label for="reg-name">Full name</label>
+                <input id="reg-name" type="text" maxlength="100" required autocomplete="name">
+            </div>
+            <div class="field">
+                <label for="reg-username">Username</label>
+                <input id="reg-username" type="text" minlength="3" maxlength="50" required autocomplete="username">
+            </div>
+            <div class="field">
+                <label for="reg-password">Password</label>
+                <input id="reg-password" type="password" minlength="6" maxlength="72" required autocomplete="new-password">
+            </div>
+            <div class="field">
+                <label for="reg-confirm-password">Confirm password</label>
+                <input id="reg-confirm-password" type="password" minlength="6" maxlength="72" required autocomplete="new-password">
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Create account</button>
+        </form>
+
+        <div id="result" class="alert" role="status" hidden></div>
+        <p class="auth-switch"><a href="/login.html">Back to sign in</a></p>
+    </div>
+</main>
+<script src="/js/email-pages.js"></script>
+</body>
+</html>

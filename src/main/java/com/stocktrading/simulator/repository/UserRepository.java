@@ -42,4 +42,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT u.id FROM User u WHERE NOT EXISTS (SELECT 1 FROM Wallet w WHERE w.user = u)")
     List<Long> findUserIdsWithoutWallet();
+
+    @Query("SELECT u.credentialVersion FROM User u WHERE u.id = :id")
+    Optional<Long> findCredentialVersionById(@Param("id") Long id);
 }

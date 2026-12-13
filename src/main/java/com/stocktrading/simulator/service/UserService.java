@@ -143,10 +143,11 @@ public class UserService implements UserDetailsService {
         User user = userRepository.findByUsername(normalized)
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
-        return new org.springframework.security.core.userdetails.User(
+        return new StockSimUserPrincipal(
+            user.getId(),
             user.getUsername(),
             user.getPasswordHash(),
-            Collections.emptyList()
+            user.getCredentialVersion()
         );
     }
 }

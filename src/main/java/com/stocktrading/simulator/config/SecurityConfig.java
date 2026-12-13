@@ -14,6 +14,7 @@ import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -27,7 +28,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,
                                            EmailVerificationGate verificationGate,
-                                           SessionRegistry sessionRegistry) throws Exception {
+                                           SessionRegistry sessionRegistry,
+                                           CredentialFreshnessFilter credentialFreshnessFilter) throws Exception {
         // Expose CSRF token in a cookie so client JS can read it
         CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();
         requestHandler.setCsrfRequestAttributeName(null);
@@ -53,6 +55,7 @@ public class SecurityConfig {
                     "/forgot-password.html",
                     "/reset-password.html",
                     "/verify-email.html",
+                    "/complete-registration.html",
                     "/privacy.html",
                     "/terms.html",
                     "/favicon.svg",
@@ -60,12 +63,16 @@ public class SecurityConfig {
                     "/css/**",
                     "/js/**"
                 ).permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/verify-email.html", "/reset-password.html", "/complete-registration.html").permitAll()
                 .requestMatchers("/error").permitAll()
                 // Explicit public API endpoints: health check, public stock catalog (GET only), and auth flows
-                .requestMatchers(HttpMethod.GET, "/api/health", "/api/stocks/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/health", "/api/stocks/**", "/api/auth/registration-mode").permitAll()
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/register",
+                    "/api/auth/register/initiate",
+                    "/api/auth/register/confirm-email",
+                    "/api/auth/register/complete",
                     "/api/auth/login",
                     "/api/auth/logout",
                     "/api/auth/verify-email",
@@ -153,7 +160,8 @@ public class SecurityConfig {
                 .logoutSuccessHandler((req, res, auth) -> res.setStatus(HttpStatus.OK.value()))
                 .invalidateHttpSession(true)
                 .deleteCookies("JSESSIONID", "XSRF-TOKEN")
-            );
+            )
+            .addFilterBefore(credentialFreshnessFilter, AuthorizationFilter.class);
 
         return http.build();
     }

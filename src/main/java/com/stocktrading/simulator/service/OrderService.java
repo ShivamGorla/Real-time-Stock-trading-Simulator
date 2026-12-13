@@ -9,6 +9,7 @@ import com.stocktrading.simulator.exception.InsufficientHoldingException;
 import com.stocktrading.simulator.exception.InsufficientSharesException;
 import com.stocktrading.simulator.exception.OrderRejectedException;
 import com.stocktrading.simulator.exception.ResourceNotFoundException;
+import com.stocktrading.simulator.exception.WalletBalanceLimitExceededException;
 import com.stocktrading.simulator.model.*;
 import com.stocktrading.simulator.repository.OrderRepository;
 import com.stocktrading.simulator.repository.StockRepository;
@@ -195,7 +196,7 @@ public class OrderService {
             try {
                 return orderExecutionService.executeOrder(savedOrder.getId(), username);
             } catch (InsufficientFundsException | InsufficientBalanceException
-                     | InsufficientSharesException ex) {
+                     | InsufficientSharesException | WalletBalanceLimitExceededException ex) {
                 return handleDeterministicRejection(savedOrder.getId(), savedOrder.getClientOrderId(), ex.getMessage());
             } catch (IllegalStateException ex) {
                 Order current = orderRepository.findByIdWithDetails(savedOrder.getId()).orElse(null);

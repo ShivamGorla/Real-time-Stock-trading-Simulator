@@ -1,6 +1,7 @@
 package com.stocktrading.simulator.adapter;
 
 import com.stocktrading.simulator.exception.InsufficientFundsException;
+import com.stocktrading.simulator.exception.WalletBalanceLimitExceededException;
 import com.stocktrading.simulator.model.TransactionCategory;
 import com.stocktrading.simulator.model.TransactionType;
 import com.stocktrading.simulator.model.Wallet;
@@ -88,7 +89,7 @@ public class JpaWalletAdapter implements WalletPort {
 
         BigDecimal resultingBalance = wallet.getBalance().add(amount);
         if (resultingBalance.compareTo(MAX_WALLET_DECIMAL) > 0) {
-            throw new IllegalStateException(
+            throw new WalletBalanceLimitExceededException(
                 "Credit of " + amount + " would cause wallet balance to exceed maximum allowed limit of " + MAX_WALLET_DECIMAL
             );
         }

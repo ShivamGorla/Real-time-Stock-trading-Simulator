@@ -24,10 +24,20 @@ if (!dbUser || !dbPass) {
   process.exit(2);
 }
 
+const dbHost = process.env.MIGRATION_HOST;
+const dbPort = process.env.MIGRATION_PORT;
+
 function runSql(sql) {
+  const args = [];
+  if (dbHost || dbPort) {
+    args.push('--no-defaults', '--protocol=tcp');
+    if (dbHost) args.push('-h', dbHost);
+    if (dbPort) args.push('-P', dbPort);
+  }
+  args.push('-u', dbUser, '-N', '-B', '-D', dbName, '-e', sql);
   return execFileSync(
     'mysql',
-    ['-u', dbUser, '-N', '-B', '-D', dbName, '-e', sql],
+    args,
     {
       env: { ...process.env, MYSQL_PWD: dbPass },
       encoding: 'utf8',
@@ -177,13 +187,25 @@ for (const h of holdings) {
     continue;
   }
 
+  const expectedCostBasis = formatPaise(remainingPaise);
+  const alreadyPopulated = h.remainingCostBasis !== 'NULL';
+  if (alreadyPopulated) {
+    const actualPaise = parsePaise(h.remainingCostBasis);
+    if (actualPaise !== remainingPaise) {
+      discrepancies.push(
+        `Holding id=${h.id} (user=${h.userId}, stock=${h.stockId}) pre-populated remaining_cost_basis mismatch: expected=${expectedCostBasis}, actual=${formatPaise(actualPaise)}`
+      );
+      continue;
+    }
+  }
+
   const persistedPnlPaise = parsePaise(h.totalRealizedPnl);
   const pnlDiffPaise = reconstructedPnlPaise - persistedPnlPaise;
   updates.push({
     id: h.id,
     quantity: h.quantity,
-    alreadyPopulated: h.remainingCostBasis !== 'NULL',
-    remainingCostBasis: formatPaise(remainingPaise),
+    alreadyPopulated,
+    remainingCostBasis: expectedCostBasis,
     reconstructedPnl: formatPaise(reconstructedPnlPaise),
     persistedPnl: h.totalRealizedPnl,
     historicalPnlDiff: formatPaise(pnlDiffPaise),

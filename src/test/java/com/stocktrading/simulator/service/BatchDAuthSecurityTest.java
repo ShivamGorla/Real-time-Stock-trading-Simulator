@@ -128,23 +128,42 @@ class BatchDAuthSecurityTest {
                 Instant.now(), Instant.now().plusSeconds(600)));
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
-        List<Future<Boolean>> results = pool.invokeAll(List.of(
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> results = pool.invokeAll(List.of(
                 () -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
                     try {
                         emailAuthService.resetPassword(new ResetPasswordRequest(t1, "CompetePass1!", "CompetePass1!"));
-                        return true;
-                    } catch (RuntimeException e) { return false; }
+                        return "WIN:CompetePass1!";
+                    } catch (IllegalArgumentException e) {
+                        assertEquals("This link has already been used.", e.getMessage());
+                        return "LOSE";
+                    }
                 },
                 () -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
                     try {
                         emailAuthService.resetPassword(new ResetPasswordRequest(t2, "CompetePass2!", "CompetePass2!"));
-                        return true;
-                    } catch (RuntimeException e) { return false; }
+                        return "WIN:CompetePass2!";
+                    } catch (IllegalArgumentException e) {
+                        assertEquals("This link has already been used.", e.getMessage());
+                        return "LOSE";
+                    }
                 }
         ));
         pool.shutdown();
-        long wins = (results.get(0).get() ? 1 : 0) + (results.get(1).get() ? 1 : 0);
-        assertEquals(1, wins, "Exactly one competing reset attempt may succeed");
+        String r1 = results.get(0).get(10, TimeUnit.SECONDS);
+        String r2 = results.get(1).get(10, TimeUnit.SECONDS);
+        List<String> outcomes = List.of(r1, r2);
+        assertEquals(1, outcomes.stream().filter(s -> s.startsWith("WIN:")).count(), "Exactly one competing reset attempt may succeed");
+        assertEquals(1, outcomes.stream().filter("LOSE"::equals).count(), "Losing attempt must fail with already-used token error");
+        String winningPassword = outcomes.stream().filter(s -> s.startsWith("WIN:")).findFirst().orElseThrow().substring(4);
+        User reloaded = userRepository.findByUsername(alice).orElseThrow();
+        assertTrue(passwordEncoder.matches(winningPassword, reloaded.getPasswordHash()));
+        assertFalse(passwordEncoder.matches("PassAlice1!", reloaded.getPasswordHash()));
 
         // BCrypt 72-byte UTF-8 boundary: 72 ASCII OK, 73 ASCII rejected, 25 * 3-byte char (75 bytes) rejected
         assertDoesNotThrow(() -> IdentityNormalizer.validateBcryptByteLength("a".repeat(72)));

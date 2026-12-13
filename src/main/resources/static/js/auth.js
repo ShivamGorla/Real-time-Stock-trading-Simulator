@@ -54,11 +54,58 @@ document.addEventListener('DOMContentLoaded', function () {
     /* ---------- Register ---------- */
     var registerForm = document.getElementById('register-form');
     if (registerForm) {
+        var emailVerificationRequired = false;
+        fetch('/api/auth/registration-mode', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (cfg) {
+                if (cfg && cfg.emailVerificationRequired) {
+                    emailVerificationRequired = true;
+                    ['name', 'username', 'password', 'confirmPassword'].forEach(function (id) {
+                        var el = document.getElementById(id);
+                        if (el) {
+                            el.required = false;
+                            var field = el.closest('.field');
+                            if (field) field.hidden = true;
+                        }
+                    });
+                    var submitBtn = registerForm.querySelector('[type="submit"]');
+                    if (submitBtn) submitBtn.textContent = 'Continue with email';
+                }
+            })
+            .catch(function () {});
+
         registerForm.addEventListener('submit', function (e) {
             e.preventDefault();
             if (registerForm.querySelector('[type="submit"]').disabled) return;
             var errorDiv = document.getElementById('form-error');
             hideAlert(errorDiv);
+
+            if (emailVerificationRequired) {
+                var emailInput = document.getElementById('email');
+                var badEmail = !emailInput.checkValidity() || !emailInput.value.trim();
+                setFieldError(emailInput, badEmail);
+                if (badEmail) { emailInput.focus(); return; }
+                var initBtn = registerForm.querySelector('[type="submit"]');
+                setBusy(initBtn, true, 'Submitting…');
+                fetch('/api/auth/register/initiate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': getCsrfToken() },
+                    body: JSON.stringify({ email: emailInput.value.trim() })
+                }).then(function (res) {
+                    if (res.ok) {
+                        window.location.href = '/login.html?registered=true';
+                        return;
+                    }
+                    return res.json().catch(function () { return {}; }).then(function (err) {
+                        showAlert(errorDiv, err.error || err.message || 'Could not process registration.');
+                        setBusy(initBtn, false);
+                    });
+                }).catch(function () {
+                    showAlert(errorDiv, 'Can’t reach the server right now. Check your connection and try again.');
+                    setBusy(initBtn, false);
+                });
+                return;
+            }
 
             var f = {
                 name: document.getElementById('name'),

@@ -45,6 +45,10 @@ public class User {
     @Column(name = "email_verified")
     private Boolean emailVerified;
 
+    /** Monotonic credential version incremented atomically on every password change or reset. */
+    @Column(name = "credential_version", nullable = false)
+    private Long credentialVersion = 0L;
+
     protected User() {}
 
     public User(String name, String username, String email, String passwordHash) {
@@ -73,6 +77,11 @@ public class User {
     public void setPublicUserId(Integer publicUserId) { this.publicUserId = publicUserId; }
     public Boolean getEmailVerified() { return emailVerified; }
     public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
+    public Long getCredentialVersion() { return credentialVersion; }
+    public void setCredentialVersion(Long credentialVersion) { this.credentialVersion = credentialVersion; }
+    public void incrementCredentialVersion() {
+        this.credentialVersion = (this.credentialVersion == null ? 0L : this.credentialVersion) + 1L;
+    }
 
     /** Legacy accounts (null) count as verified. */
     public boolean isEmailVerifiedOrLegacy() { return !Boolean.FALSE.equals(emailVerified); }

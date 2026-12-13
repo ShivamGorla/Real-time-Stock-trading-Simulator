@@ -61,6 +61,7 @@ public class ProfileService {
         }
         IdentityNormalizer.validateBcryptByteLength(request.newPassword());
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.incrementCredentialVersion();
         authTokenService.invalidateOutstanding(user, AuthToken.Type.RESET_PASSWORD);
         sessionRevocationService.revokeAfterCommit(user.getUsername());
     }
