@@ -24,7 +24,7 @@ import java.time.Instant;
         @Index(name = "idx_holding_user", columnList = "user_id")
     }
 )
-@Check(constraints = "quantity >= 0 AND average_cost >= 0.000000 AND average_cost <= 9999999999999.999999 AND total_realized_pnl >= -9999999999999.99 AND total_realized_pnl <= 9999999999999.99")
+@Check(constraints = "quantity >= 0 AND average_cost >= 0.000000 AND average_cost <= 9999999999999.999999 AND remaining_cost_basis >= 0.00 AND remaining_cost_basis <= 999999999999999.99 AND total_realized_pnl >= -9999999999999.99 AND total_realized_pnl <= 9999999999999.99")
 public class Holding {
 
     public static final BigDecimal MIN_STOCK_PRICE = new BigDecimal("0.01");
@@ -33,6 +33,7 @@ public class Holding {
     public static final BigDecimal MAX_MONETARY_VALUE = new BigDecimal("9999999999999.99");
     public static final BigDecimal MIN_AVERAGE_COST = new BigDecimal("0.000000");
     public static final BigDecimal MAX_AVERAGE_COST = new BigDecimal("9999999999999.999999");
+    public static final BigDecimal MAX_REMAINING_COST_BASIS = new BigDecimal("999999999999999.99");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -51,6 +52,9 @@ public class Holding {
 
     @Column(name = "average_cost", nullable = false, precision = 19, scale = 6)
     private BigDecimal averageCost;
+
+    @Column(name = "remaining_cost_basis", nullable = false, precision = 17, scale = 2)
+    private BigDecimal remainingCostBasis;
 
     @Column(name = "total_realized_pnl", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalRealizedPnl;
@@ -78,6 +82,7 @@ public class Holding {
         this.stock = stock;
         this.quantity = 0;
         this.averageCost = MIN_AVERAGE_COST;
+        this.remainingCostBasis = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.totalRealizedPnl = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         Instant now = Instant.now();
         this.createdAt = now;
@@ -85,6 +90,20 @@ public class Holding {
     }
 
     public Holding(User user, Stock stock, Integer quantity, BigDecimal averageCost, BigDecimal totalRealizedPnl) {
+        this(
+            user,
+            stock,
+            quantity,
+            averageCost,
+            totalRealizedPnl,
+            (quantity != null && quantity > 0 && averageCost != null)
+                ? BigDecimal.valueOf(quantity).multiply(averageCost).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+        );
+    }
+
+    public Holding(User user, Stock stock, Integer quantity, BigDecimal averageCost,
+                   BigDecimal totalRealizedPnl, BigDecimal remainingCostBasis) {
         if (user == null) {
             throw new IllegalArgumentException("User cannot be null");
         }
@@ -101,10 +120,18 @@ public class Holding {
         if (normalizedAvg.compareTo(MIN_AVERAGE_COST) < 0 || normalizedAvg.compareTo(MAX_AVERAGE_COST) > 0) {
             throw new IllegalArgumentException("Average cost out of supported bounds");
         }
+        if (remainingCostBasis == null) {
+            throw new IllegalArgumentException("Remaining cost basis cannot be null");
+        }
+        BigDecimal normalizedCostBasis = remainingCostBasis.setScale(2, RoundingMode.HALF_UP);
+        if (normalizedCostBasis.compareTo(BigDecimal.ZERO) < 0 || normalizedCostBasis.compareTo(MAX_REMAINING_COST_BASIS) > 0) {
+            throw new IllegalArgumentException("Remaining cost basis out of supported bounds");
+        }
         this.user = user;
         this.stock = stock;
         this.quantity = quantity;
         this.averageCost = normalizedAvg;
+        this.remainingCostBasis = normalizedCostBasis;
         this.totalRealizedPnl = (totalRealizedPnl != null)
             ? totalRealizedPnl.setScale(2, RoundingMode.HALF_UP)
             : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -113,8 +140,9 @@ public class Holding {
         this.updatedAt = now;
     }
 
-    public record BuyCalculation(int newQuantity, BigDecimal newAverageCost) {}
-    public record SellCalculation(BigDecimal orderRealizedPnl, BigDecimal newCumulativeRealizedPnl, int remainingQuantity) {}
+    public record BuyCalculation(int newQuantity, BigDecimal newAverageCost, BigDecimal newRemainingCostBasis) {}
+    public record SellCalculation(BigDecimal orderRealizedPnl, BigDecimal newCumulativeRealizedPnl,
+                                  int remainingQuantity, BigDecimal newRemainingCostBasis, BigDecimal newAverageCost) {}
 
     /**
      * Pre-computes and validates the resulting holding state for a BUY operation
@@ -141,24 +169,27 @@ public class Holding {
         // 3. Integer overflow protection (propagates ArithmeticException directly if overflow occurs)
         int newTotalQty = Math.addExact(this.quantity, buyQty);
 
-        // 4. Compute new WAC into local variable
-        BigDecimal newAverageCost;
-        if (this.quantity == 0) {
-            // Reopening position: reset average cost directly to normalized buy price
-            newAverageCost = normalizedBuyPrice.setScale(6, RoundingMode.HALF_UP);
-        } else {
-            BigDecimal currentTotalCost = BigDecimal.valueOf(this.quantity).multiply(this.averageCost);
-            BigDecimal additionalCost = BigDecimal.valueOf(buyQty).multiply(normalizedBuyPrice);
-            newAverageCost = currentTotalCost.add(additionalCost)
-                .divide(BigDecimal.valueOf(newTotalQty), 6, RoundingMode.HALF_UP);
+        // 4. Compute exact remaining cost basis and derived display WAC
+        BigDecimal acquisitionCost = BigDecimal.valueOf(buyQty).multiply(normalizedBuyPrice)
+            .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal baseCost = (this.quantity == 0)
+            ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+            : this.remainingCostBasis;
+        BigDecimal newRemainingCostBasis = baseCost.add(acquisitionCost).setScale(2, RoundingMode.HALF_UP);
+
+        if (newRemainingCostBasis.compareTo(MAX_REMAINING_COST_BASIS) > 0) {
+            throw new IllegalArgumentException("Calculated remaining cost basis exceeds database storage capacity");
         }
+
+        BigDecimal newAverageCost = newRemainingCostBasis
+            .divide(BigDecimal.valueOf(newTotalQty), 6, RoundingMode.HALF_UP);
 
         // 5. Validate calculated average cost against column capacity
         if (newAverageCost.compareTo(MAX_AVERAGE_COST) > 0) {
             throw new IllegalArgumentException("Calculated average cost exceeds database storage capacity");
         }
 
-        return new BuyCalculation(newTotalQty, newAverageCost);
+        return new BuyCalculation(newTotalQty, newAverageCost, newRemainingCostBasis);
     }
 
     /**
@@ -170,6 +201,7 @@ public class Holding {
         }
         this.quantity = calculation.newQuantity();
         this.averageCost = calculation.newAverageCost();
+        this.remainingCostBasis = calculation.newRemainingCostBasis();
         this.updatedAt = Instant.now();
     }
 
@@ -214,10 +246,27 @@ public class Holding {
             );
         }
 
-        // 4. Compute per-order realized P&L into local variable
-        BigDecimal priceDifference = normalizedSellPrice.subtract(this.averageCost);
-        BigDecimal orderRealizedPnl = BigDecimal.valueOf(sellQty).multiply(priceDifference)
+        // 4. Allocate exact proportional cost basis and compute per-order realized P&L
+        int remainingQty = this.quantity - sellQty;
+        BigDecimal allocatedCost;
+        BigDecimal newRemainingCostBasis;
+        BigDecimal newAverageCost;
+
+        if (remainingQty == 0) {
+            allocatedCost = this.remainingCostBasis;
+            newRemainingCostBasis = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            newAverageCost = MIN_AVERAGE_COST;
+        } else {
+            allocatedCost = this.remainingCostBasis
+                .multiply(BigDecimal.valueOf(sellQty))
+                .divide(BigDecimal.valueOf(this.quantity), 2, RoundingMode.HALF_UP);
+            newRemainingCostBasis = this.remainingCostBasis.subtract(allocatedCost).setScale(2, RoundingMode.HALF_UP);
+            newAverageCost = newRemainingCostBasis.divide(BigDecimal.valueOf(remainingQty), 6, RoundingMode.HALF_UP);
+        }
+
+        BigDecimal saleProceeds = BigDecimal.valueOf(sellQty).multiply(normalizedSellPrice)
             .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal orderRealizedPnl = saleProceeds.subtract(allocatedCost).setScale(2, RoundingMode.HALF_UP);
 
         // Validate per-order P&L boundaries
         if (orderRealizedPnl.compareTo(MAX_MONETARY_VALUE) > 0 ||
@@ -235,7 +284,7 @@ public class Holding {
             throw new IllegalArgumentException("Cumulative realized P&L exceeds supported monetary storage range");
         }
 
-        return new SellCalculation(orderRealizedPnl, newCumulativeRealizedPnl, this.quantity - sellQty);
+        return new SellCalculation(orderRealizedPnl, newCumulativeRealizedPnl, remainingQty, newRemainingCostBasis, newAverageCost);
     }
 
     /**
@@ -246,6 +295,8 @@ public class Holding {
             throw new IllegalArgumentException("Sell calculation cannot be null");
         }
         this.quantity = calculation.remainingQuantity();
+        this.remainingCostBasis = calculation.newRemainingCostBasis();
+        this.averageCost = calculation.newAverageCost();
         this.totalRealizedPnl = calculation.newCumulativeRealizedPnl();
         this.updatedAt = Instant.now();
     }
@@ -281,6 +332,7 @@ public class Holding {
     public Stock getStock() { return stock; }
     public Integer getQuantity() { return quantity; }
     public BigDecimal getAverageCost() { return averageCost; }
+    public BigDecimal getRemainingCostBasis() { return remainingCostBasis; }
     public BigDecimal getTotalRealizedPnl() { return totalRealizedPnl; }
     public Long getVersion() { return version; }
     public Instant getCreatedAt() { return createdAt; }

@@ -134,12 +134,21 @@ class EmailAuthIntegrationTest {
         // Raw token must never be stored in DB
         assertThat(authTokenRepository.findAll()).noneMatch(t -> t.getTokenHash().equals(token));
 
+        // GET must not verify the account
         mockMvc.perform(get("/api/auth/verify-email").param("token", token))
+            .andExpect(status().is4xxClientError());
+        assertThat(userRepository.findByUsername("asha").orElseThrow().getEmailVerified()).isFalse();
+
+        mockMvc.perform(post("/api/auth/verify-email").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + token + "\"}"))
             .andExpect(status().isOk());
         assertThat(userRepository.findByUsername("asha").orElseThrow().getEmailVerified()).isTrue();
 
         // Single-use enforcement
-        mockMvc.perform(get("/api/auth/verify-email").param("token", token))
+        mockMvc.perform(post("/api/auth/verify-email").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + token + "\"}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.error").value("This link has already been used."));
     }
@@ -165,7 +174,9 @@ class EmailAuthIntegrationTest {
         String resetToken = tokenFromLastMail(1);
 
         // Reset token cannot verify email
-        mockMvc.perform(get("/api/auth/verify-email").param("token", resetToken))
+        mockMvc.perform(post("/api/auth/verify-email").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + resetToken + "\"}"))
             .andExpect(status().isBadRequest());
 
         // Expired reset token rejected

@@ -11,6 +11,8 @@ import com.stocktrading.simulator.model.Wallet;
 import com.stocktrading.simulator.service.PortfolioService;
 import com.stocktrading.simulator.service.StockService;
 import com.stocktrading.simulator.service.WalletService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +37,8 @@ import java.util.regex.Pattern;
 @Transactional(readOnly = true)
 public class TradeProposalService {
 
-    public static final int MAX_PROPOSAL_QUANTITY = 100_000;
+    public static final int DEFAULT_MAX_QUANTITY = 100_000;
+    public static final int MAX_PROPOSAL_QUANTITY = DEFAULT_MAX_QUANTITY;
     public static final BigDecimal MAX_TOTAL_AMOUNT = new BigDecimal("99999999999999.99");
     private static final Pattern SYMBOL_PATTERN = Pattern.compile("^[A-Z0-9._-]{1,20}$");
 
@@ -47,13 +50,30 @@ public class TradeProposalService {
     private final StockService stockService;
     private final WalletService walletService;
     private final PortfolioService portfolioService;
+    private final int maxQuantity;
 
     public TradeProposalService(StockService stockService,
                                 WalletService walletService,
                                 PortfolioService portfolioService) {
+        this(stockService, walletService, portfolioService, DEFAULT_MAX_QUANTITY);
+    }
+
+    @Autowired
+    public TradeProposalService(StockService stockService,
+                                WalletService walletService,
+                                PortfolioService portfolioService,
+                                @Value("${stock.order.max-quantity:100000}") int maxQuantity) {
+        if (maxQuantity <= 0) {
+            throw new IllegalArgumentException("Configured stock.order.max-quantity must be strictly positive");
+        }
         this.stockService = stockService;
         this.walletService = walletService;
         this.portfolioService = portfolioService;
+        this.maxQuantity = maxQuantity;
+    }
+
+    public int getMaxQuantity() {
+        return maxQuantity;
     }
 
     public TradeProposalResponse generateProposal(String username, String rawSymbol, OrderSide side, Integer quantity) {
@@ -66,8 +86,8 @@ public class TradeProposalService {
         if (quantity == null || quantity <= 0) {
             throw new IllegalArgumentException("Quantity must be a positive integer");
         }
-        if (quantity > MAX_PROPOSAL_QUANTITY) {
-            throw new IllegalArgumentException("Quantity exceeds maximum allowable proposal limit: " + MAX_PROPOSAL_QUANTITY);
+        if (quantity > maxQuantity) {
+            throw new IllegalArgumentException("Quantity exceeds maximum allowable limit: " + maxQuantity);
         }
 
         String normalizedSymbol = normalizeAndValidateSymbol(rawSymbol);
@@ -106,9 +126,18 @@ public class TradeProposalService {
         String validationMessage;
 
         if (side == OrderSide.BUY) {
-            if (currentBalance.compareTo(estimatedTotalAmount) >= 0) {
+            boolean overflowsHolding = false;
+            try {
+                Math.addExact(currentHoldingQuantity, quantity);
+            } catch (ArithmeticException ex) {
+                overflowsHolding = true;
+            }
+            if (overflowsHolding) {
+                isExecutable = false;
+                validationMessage = "Resulting holding quantity would exceed the maximum supported share limit.";
+            } else if (currentBalance.compareTo(estimatedTotalAmount) >= 0) {
                 isExecutable = true;
-                estimatedBalanceAfter = currentBalance.subtract(estimatedTotalAmount);
+                estimatedBalanceAfter = currentBalance.subtract(estimatedTotalAmount).setScale(2, RoundingMode.HALF_UP);
                 validationMessage = "Sufficient virtual funds available. Estimated purchase can proceed upon user confirmation.";
             } else {
                 isExecutable = false;

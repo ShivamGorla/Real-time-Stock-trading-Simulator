@@ -54,11 +54,58 @@ document.addEventListener('DOMContentLoaded', function () {
     /* ---------- Register ---------- */
     var registerForm = document.getElementById('register-form');
     if (registerForm) {
+        var emailVerificationRequired = false;
+        fetch('/api/auth/registration-mode', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (cfg) {
+                if (cfg && cfg.emailVerificationRequired) {
+                    emailVerificationRequired = true;
+                    ['name', 'username', 'password', 'confirmPassword'].forEach(function (id) {
+                        var el = document.getElementById(id);
+                        if (el) {
+                            el.required = false;
+                            var field = el.closest('.field');
+                            if (field) field.hidden = true;
+                        }
+                    });
+                    var submitBtn = registerForm.querySelector('[type="submit"]');
+                    if (submitBtn) submitBtn.textContent = 'Continue with email';
+                }
+            })
+            .catch(function () {});
+
         registerForm.addEventListener('submit', function (e) {
             e.preventDefault();
             if (registerForm.querySelector('[type="submit"]').disabled) return;
             var errorDiv = document.getElementById('form-error');
             hideAlert(errorDiv);
+
+            if (emailVerificationRequired) {
+                var emailInput = document.getElementById('email');
+                var badEmail = !emailInput.checkValidity() || !emailInput.value.trim();
+                setFieldError(emailInput, badEmail);
+                if (badEmail) { emailInput.focus(); return; }
+                var initBtn = registerForm.querySelector('[type="submit"]');
+                setBusy(initBtn, true, 'Submitting…');
+                fetch('/api/auth/register/initiate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': getCsrfToken() },
+                    body: JSON.stringify({ email: emailInput.value.trim() })
+                }).then(function (res) {
+                    if (res.ok) {
+                        window.location.href = '/login.html?registered=true';
+                        return;
+                    }
+                    return res.json().catch(function () { return {}; }).then(function (err) {
+                        showAlert(errorDiv, err.error || err.message || 'Could not process registration.');
+                        setBusy(initBtn, false);
+                    });
+                }).catch(function () {
+                    showAlert(errorDiv, 'Can’t reach the server right now. Check your connection and try again.');
+                    setBusy(initBtn, false);
+                });
+                return;
+            }
 
             var f = {
                 name: document.getElementById('name'),
@@ -115,7 +162,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (loginForm) {
         var params = new URLSearchParams(window.location.search);
         if (params.get('registered') === 'true') {
-            showAlert(document.getElementById('form-success'), 'Account created. Sign in to open your dashboard.');
+            showAlert(document.getElementById('form-success'),
+                'If registration can be completed using the supplied details, you can sign in or follow any verification instructions for your account.');
+        } else if (params.get('passwordChanged') === 'true') {
+            showAlert(document.getElementById('form-success'),
+                'Password updated. Sign in again with your new password.');
         }
 
         loginForm.addEventListener('submit', function (e) {
@@ -157,9 +208,17 @@ document.addEventListener('DOMContentLoaded', function () {
                         window.location.href = '/dashboard.html';
                     }
                 } else if (res.status === 403) {
-                    showAlert(errorDiv, 'Please verify your email first. Check your inbox for the link, or request a new one from the Forgot password page.');
-                    pass.value = '';
-                    setBusy(btn, false);
+                    return res.json().catch(function () { return null; }).then(function (body) {
+                        if (body && body.code === 'EMAIL_NOT_VERIFIED') {
+                            showAlert(errorDiv, body.error || 'Please verify your email first. Check your inbox for the link, or request a new one from the Forgot password page.');
+                        } else if (body && body.code === 'CSRF_INVALID') {
+                            showAlert(errorDiv, body.error || 'Your security token expired or is missing. Refresh the page and try again.');
+                        } else {
+                            showAlert(errorDiv, (body && body.error) || 'Sign in was blocked (HTTP 403). Refresh the page and try again.');
+                        }
+                        pass.value = '';
+                        setBusy(btn, false);
+                    });
                 } else if (res.status === 401) {
                     showAlert(errorDiv, 'That username and password don’t match. Check both and try again.');
                     pass.value = '';

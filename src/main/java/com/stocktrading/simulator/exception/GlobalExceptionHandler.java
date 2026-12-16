@@ -5,6 +5,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -67,6 +68,25 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InsufficientHoldingException.class)
     public ResponseEntity<Map<String, String>> handleInsufficientHolding(InsufficientHoldingException ex) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(OrderRejectedException.class)
+    public ResponseEntity<Map<String, Object>> handleOrderRejected(OrderRejectedException ex) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("error", ex.getMessage());
+        body.put("status", ex.getStatus().name());
+        if (ex.getOrderId() != null) {
+            body.put("orderId", ex.getOrderId());
+        }
+        if (ex.getClientOrderId() != null) {
+            body.put("clientOrderId", ex.getClientOrderId());
+        }
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(body);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> handleNotReadable(HttpMessageNotReadableException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Invalid request payload: quantity must be a whole integer"));
     }
 
     @ExceptionHandler(IdempotencyConflictException.class)

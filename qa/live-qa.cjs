@@ -179,7 +179,10 @@ async function main() {
         await test('Real HTTP CSRF, duplicates, invalid quantity, rollback, idempotent top-up and pagination', async () => {
             const beforeTrades = await sql(`SELECT COUNT(*) FROM trades WHERE user_id=${userId}`);
             assert.equal((await context.request.post(baseURL + '/api/orders/buy', { data: { clientOrderId: crypto.randomUUID(), symbol: 'INFY', quantity: 1 } })).status(), 403);
-            assert.equal((await post(context, '/api/orders/buy', { clientOrderId: buy.clientOrderId, symbol: 'INFY', quantity: 2 })).status(), 409);
+            const replayRes = await post(context, '/api/orders/buy', { clientOrderId: buy.clientOrderId, symbol: 'INFY', quantity: 2 });
+            assert.equal(replayRes.status(), 201);
+            assert.equal((await replayRes.json()).id, buy.id);
+            assert.equal((await post(context, '/api/orders/buy', { clientOrderId: buy.clientOrderId, symbol: 'INFY', quantity: 3 })).status(), 409);
             assert.equal((await post(context, '/api/orders/buy', { clientOrderId: crypto.randomUUID(), symbol: 'INFY', quantity: 0 })).status(), 400);
             const beforeBalance = await sql(`SELECT balance FROM wallets WHERE user_id=${userId}`);
             assert.equal((await post(context, '/api/orders/buy', { clientOrderId: crypto.randomUUID(), symbol: 'INFY', quantity: 100000 })).status(), 422);

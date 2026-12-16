@@ -85,7 +85,7 @@ public class PortfolioService {
             BigDecimal unrealizedReturnPercentage;
 
             if (quantity > 0) {
-                investedValue = BigDecimal.valueOf(quantity).multiply(avgCost).setScale(2, RoundingMode.HALF_UP);
+                investedValue = holding.getRemainingCostBasis().setScale(2, RoundingMode.HALF_UP);
                 currentMarketValue = BigDecimal.valueOf(quantity).multiply(price).setScale(2, RoundingMode.HALF_UP);
                 unrealizedPnl = currentMarketValue.subtract(investedValue);
 

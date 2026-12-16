@@ -41,7 +41,7 @@ async function main() {
     let stocks = [stock('INFY', 1500), stock('TCS', 3000)];
     let portfolio = { walletBalance: 100000, totalInvestedValue: 0, totalCurrentMarketValue: 0, totalPnl: 0, totalAccountEquity: 100000, totalRealizedPnl: 0, totalUnrealizedPnl: 0, holdings: [] };
     let orders = [], calls = [];
-    let orderFailure = null, topupFailure = false, assistantFailure = false, historyDelay = false, failedLogout = false, offline = false, slowPortfolio = false, tradeUpdatesPortfolio = false, unauthenticated = false, loginStatus = 200;
+    let orderFailure = null, topupFailure = false, assistantFailure = false, historyDelay = false, failedLogout = false, offline = false, slowPortfolio = false, tradeUpdatesPortfolio = false, unauthenticated = false, loginStatus = 200, loginBody = null;
 
     await page.route('https://**', route => route.abort());
     await page.route('**/api/**', async route => {
@@ -50,7 +50,14 @@ async function main() {
         try { body = request.postDataJSON(); } catch { body = request.postData(); }
         calls.push({ pathname, method: request.method(), body, key: request.headers()['idempotency-key'] });
         if (offline) return route.abort();
-        if (pathname === '/api/auth/login') return route.fulfill({ status: loginStatus, body: '' });
+        if (pathname === '/api/auth/login') {
+            if (loginBody) return route.fulfill({ status: loginStatus, json: loginBody });
+            return route.fulfill({ status: loginStatus, body: '' });
+        }
+        if (pathname === '/api/auth/verify-email') {
+            if (request.method() !== 'POST') return route.fulfill({ status: 405, json: { error: 'Method Not Allowed' } });
+            return route.fulfill({ status: 200, json: { message: 'Email verified. You can sign in.' } });
+        }
         if (pathname === '/api/user/me') {
             if (unauthenticated) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
             return route.fulfill({ json: user });
@@ -78,7 +85,11 @@ async function main() {
         if (pathname.startsWith('/api/orders/')) {
             await delay(100);
             if (orderFailure === 'network') return route.abort();
-            if (orderFailure === '422') return route.fulfill({ status: 422, json: { error: 'Insufficient funds' } });
+            if (orderFailure === '401') return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (orderFailure === '403') return route.fulfill({ status: 403, json: { error: 'Invalid CSRF token' } });
+            if (orderFailure === '503') return route.fulfill({ status: 503, json: { error: 'Database lock timeout. Please retry.' } });
+            if (orderFailure === 'generic_422') return route.fulfill({ status: 422, json: { error: 'Unconfirmed 422 response' } });
+            if (orderFailure === '422') return route.fulfill({ status: 422, json: { error: 'Insufficient funds', status: 'REJECTED', orderId: 99, clientOrderId: body.clientOrderId } });
             const order = { id: orders.length + 1, ...body, side: pathname.endsWith('buy') ? 'BUY' : 'SELL', status: 'EXECUTED', executionPrice: 1500, createdAt: new Date().toISOString() };
             orders.push(order);
             if (tradeUpdatesPortfolio) portfolio = { ...portfolio, walletBalance: 95000 };
@@ -86,7 +97,11 @@ async function main() {
         }
         if (pathname === '/api/payments/top-up') {
             await delay(100);
-            if (topupFailure) return route.abort();
+            if (topupFailure === 'abort' || topupFailure === true) return route.abort();
+            if (topupFailure === 'status409') return route.fulfill({ status: 409, json: { error: 'Concurrent modification' } });
+            if (topupFailure === 'status503') return route.fulfill({ status: 503, json: { error: 'Settlement unavailable' } });
+            if (topupFailure === 'status401') return route.fulfill({ status: 401, json: { error: 'Session expired' } });
+            if (topupFailure === 'failed') return route.fulfill({ status: 200, json: { status: 'FAILED', amount: body.amount, failureReason: 'Wallet balance limit exceeded' } });
             portfolio = { ...portfolio, walletBalance: portfolio.walletBalance + body.amount, totalAccountEquity: portfolio.totalAccountEquity + body.amount };
             user = { ...user, virtualBalance: portfolio.walletBalance };
             return route.fulfill({ json: { status: 'SUCCESS', amount: body.amount } });
@@ -141,6 +156,40 @@ async function main() {
         assert(page.url().includes('/login.html'));
         assert.equal(await page.locator('#login-form button[type=submit]').isEnabled(), true);
         loginStatus = 200;
+    });
+
+    await test('Login 403 distinguishes EMAIL_NOT_VERIFIED vs CSRF_INVALID vs generic 403', async () => {
+        loginStatus = 403;
+        loginBody = { code: 'CSRF_INVALID', error: 'Your security token expired or is missing. Refresh the page and try again.' };
+        await page.locator('#username').fill('u1'); await page.locator('#password').fill('p1');
+        await page.locator('#login-form button[type=submit]').click();
+        await page.waitForFunction(() => document.getElementById('form-error')?.textContent.includes('security token'));
+        assert(!((await page.locator('#form-error').textContent()) || '').toLowerCase().includes('verify your email'));
+
+        loginBody = { code: 'ACCESS_DENIED', error: 'Access denied.' };
+        await page.locator('#username').fill('u1'); await page.locator('#password').fill('p1');
+        await page.locator('#login-form button[type=submit]').click();
+        await page.waitForFunction(() => document.getElementById('form-error')?.textContent.includes('Access denied'));
+
+        loginBody = { code: 'EMAIL_NOT_VERIFIED', error: 'Please verify your email first.' };
+        await page.locator('#username').fill('u1'); await page.locator('#password').fill('p1');
+        await page.locator('#login-form button[type=submit]').click();
+        await page.waitForFunction(() => document.getElementById('form-error')?.textContent.includes('verify your email'));
+        loginStatus = 200;
+        loginBody = null;
+    });
+
+    await test('verify-email.html GET does not auto-submit; explicit button click sends POST', async () => {
+        const beforeVerifyCalls = calls.filter(c => c.pathname === '/api/auth/verify-email').length;
+        await page.goto(baseURL + '/verify-email.html?token=tok123');
+        await page.waitForSelector('#confirm-verify-btn');
+        assert.equal(calls.filter(c => c.pathname === '/api/auth/verify-email').length, beforeVerifyCalls);
+        await page.locator('#confirm-verify-btn').click();
+        await page.waitForFunction(() => document.getElementById('result')?.textContent.includes('Email verified'));
+        const afterCalls = calls.filter(c => c.pathname === '/api/auth/verify-email');
+        assert.equal(afterCalls.length, beforeVerifyCalls + 1);
+        assert.equal(afterCalls.at(-1).method, 'POST');
+        await page.goto(baseURL + '/login.html');
     });
 
     await test('Successful login displays branded transition overlay and redirects to dashboard', async () => {
@@ -215,18 +264,35 @@ async function main() {
         assert.deepEqual(Object.keys(posts[0].body).sort(), ['clientOrderId', 'quantity', 'symbol']);
     });
 
-    await test('Market: 422 preserves pending UUID over reload and reconciles without resubmission', async () => {
+    await test('Market: 422 rejection clears pending UUID and hides retry button', async () => {
         await marketReady(); orderFailure = '422'; page.once('dialog', dialog => dialog.accept()); await page.locator('#trade-order-submit').click();
-        await page.locator('#trade-order-reconcile').waitFor({ state: 'visible' });
-        const pending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('stocksim.pendingOrder.900001')));
-        assert(pending.id); await page.reload(); await marketReady();
-        assert(await page.locator('#trade-order-reconcile').isVisible());
-        const count = calls.filter(c => c.pathname === '/api/orders/buy').length;
-        orders.push({ id: 2, clientOrderId: pending.id, side: 'BUY', symbol: 'INFY', quantity: 1, status: 'PENDING', quotedPrice: 1500, createdAt: new Date().toISOString() });
-        await page.locator('#trade-order-reconcile').click();
-        await page.locator('#trade-order-reconcile').waitFor({ state: 'hidden' });
-        assert.equal(calls.filter(c => c.pathname === '/api/orders/buy').length, count);
+        await page.waitForFunction(() => document.getElementById('trade-order-feedback')?.textContent.includes('Insufficient'));
+        assert.equal(await page.locator('#trade-order-reconcile').isVisible(), false);
         assert.equal(await page.evaluate(() => sessionStorage.getItem('stocksim.pendingOrder.900001')), null);
+        await page.reload(); await marketReady();
+        assert.equal(await page.locator('#trade-order-reconcile').isVisible(), false);
+        // Generic 422 without confirmed REJECTED status, 503, and 401/403 during recovery retain clientOrderId
+        for (const errMode of ['generic_422', '503']) {
+            orderFailure = errMode; page.once('dialog', dialog => dialog.accept()); await page.locator('#trade-order-submit').click();
+            await page.locator('#trade-order-reconcile').waitFor({ state: 'visible' });
+            const p = await page.evaluate(() => JSON.parse(sessionStorage.getItem('stocksim.pendingOrder.900001')));
+            assert(p && p.id);
+            if (errMode === '503') {
+                for (const authErr of ['401', '403']) {
+                    orderFailure = authErr;
+                    page.once('dialog', dialog => dialog.accept());
+                    await page.locator('#trade-order-submit').click();
+                    await page.waitForFunction(() => !document.getElementById('trade-order-submit').disabled);
+                    const stillPending = await page.evaluate(() => JSON.parse(sessionStorage.getItem('stocksim.pendingOrder.900001')));
+                    assert.equal(stillPending?.id, p.id, 'Auth/CSRF failure during recovery must not discard clientOrderId');
+                }
+            }
+            const buyPostsBeforeReconcile = calls.filter(c => c.pathname === '/api/orders/buy').length;
+            orders.push({ id: orders.length + 1, clientOrderId: p.id, side: 'BUY', symbol: 'INFY', quantity: 1, status: 'EXECUTED', executionPrice: 1500, createdAt: new Date().toISOString() });
+            await page.locator('#trade-order-reconcile').click();
+            await page.locator('#trade-order-reconcile').waitFor({ state: 'hidden' });
+            assert.equal(calls.filter(c => c.pathname === '/api/orders/buy').length, buyPostsBeforeReconcile);
+        }
         orderFailure = null;
     });
 
@@ -351,6 +417,32 @@ async function main() {
         assert.equal(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, original);
     });
 
+    await test('Account: 409/503/retry-401 preserve key; FAILED clears key and allows smaller valid top-up', async () => {
+        topupFailure = 'status409';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Concurrent modification'));
+        const k250 = calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key;
+
+        topupFailure = 'status503';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Settlement unavailable'));
+        assert.equal(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, k250);
+
+        topupFailure = 'status401';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Session expired'));
+        assert.equal(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, k250);
+
+        topupFailure = 'failed';
+        await page.locator('#topup-amount').fill('250'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('Wallet balance limit exceeded'));
+
+        topupFailure = false;
+        await page.locator('#topup-amount').fill('150'); await page.locator('#topup-form button').click();
+        await page.waitForFunction(() => document.getElementById('tools-alert').textContent.includes('150'));
+        assert.notEqual(calls.filter(c => c.pathname === '/api/payments/top-up').at(-1).key, k250);
+    });
+
     await test('Account: new account cannot inherit another user pending top-up or order', async () => {
         await page.evaluate(() => {
             sessionStorage.setItem('stocksim.pendingOrder.900001', JSON.stringify({ id: crypto.randomUUID(), fingerprint: 'BUY|INFY|1' }));
@@ -414,10 +506,16 @@ async function main() {
             };
         });
         const baseline = await measureHeader();
-        assert.equal(baseline.headerVt, 'site-header');
+        const supportsVt = await page.evaluate(() => 'viewTransitionName' in document.documentElement.style);
+        if (supportsVt) assert.equal(baseline.headerVt, 'site-header');
+        const waitForTransitionSettled = () => page.waitForFunction(() => {
+            const m = document.getElementById('main');
+            return m && !m.classList.contains('vt-fallback-enter');
+        });
         for (let i = 1; i < navOrder.length; i++) {
             await page.locator(`#site-nav a[href="${navOrder[i]}"]`).click();
             await page.waitForURL('**' + navOrder[i]);
+            await waitForTransitionSettled();
             const cur = await measureHeader();
             assert(Math.abs(cur.brand.left - baseline.brand.left) <= 1, `Brand shifted on ${navOrder[i]}: ${cur.brand.left} vs ${baseline.brand.left}`);
             assert(Math.abs(cur.nav.left - baseline.nav.left) <= 1, `Nav shifted on ${navOrder[i]}: ${cur.nav.left} vs ${baseline.nav.left}`);
@@ -427,9 +525,11 @@ async function main() {
         // Browser Back and Forward verification
         await page.goBack();
         await page.waitForURL('**/account.html');
+        await waitForTransitionSettled();
         assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('main')).opacity), '1');
         await page.goForward();
         await page.waitForURL('**/dashboard.html');
+        await waitForTransitionSettled();
         assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('main')).opacity), '1');
     });
 

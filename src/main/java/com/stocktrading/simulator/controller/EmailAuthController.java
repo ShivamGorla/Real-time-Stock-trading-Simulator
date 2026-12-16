@@ -2,6 +2,7 @@ package com.stocktrading.simulator.controller;
 
 import com.stocktrading.simulator.dto.EmailRequest;
 import com.stocktrading.simulator.dto.ResetPasswordRequest;
+import com.stocktrading.simulator.dto.VerifyEmailRequest;
 import com.stocktrading.simulator.service.EmailAuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -23,9 +24,9 @@ public class EmailAuthController {
         this.service = service;
     }
 
-    @GetMapping("/verify-email")
-    public ResponseEntity<Map<String, String>> verifyEmail(@RequestParam("token") String token) {
-        service.verifyEmail(token);
+    @PostMapping("/verify-email")
+    public ResponseEntity<Map<String, String>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        service.verifyEmail(request.token());
         return ResponseEntity.ok(Map.of("message", "Email verified. You can sign in."));
     }
 

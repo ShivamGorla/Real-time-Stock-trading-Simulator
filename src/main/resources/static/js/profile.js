@@ -145,7 +145,8 @@ document.addEventListener('DOMContentLoaded', function () {
             { currentPassword: cur, newPassword: next, confirmNewPassword: conf }).then(function (r) {
             if (!r.ok) return say(errorText(r.body, 'Could not change your password.'), false);
             form.reset();
-            say('Password changed.', true);
+            say('Password changed. Redirecting to sign in…', true);
+            setTimeout(function () { window.location.href = '/login.html?passwordChanged=true'; }, 600);
         });
     });
 
@@ -156,6 +157,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return say('Enter an amount from ₹100 to ₹5,00,000 with at most 2 decimal places.', false);
         }
         var normalizedAmount = numericAmount.toFixed(2);
+        var isRetry = Boolean(readPendingTopUp());
         var key = getOrCreateTopUpKey(normalizedAmount);
 
         return send('POST', '/api/payments/top-up', { amount: Number(normalizedAmount) }, { 'Idempotency-Key': key }, TOPUP_TIMEOUT_MS)
@@ -171,11 +173,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 if (r.ok && r.body && r.body.status === 'FAILED') {
                     clearPendingTopUp();
-                    say('The simulated payment was declined. Nothing was added.', false);
+                    say(r.body.failureReason || 'The simulated payment was declined. Nothing was added.', false);
                     return;
                 }
-                // Definitive client/auth rejections never created a payment -> safe to clear key
-                if (r.status === 400 || r.status === 401 || r.status === 403 || r.status === 422) {
+                // Definitive client/auth rejections on initial submission never created a payment -> safe to clear key.
+                // Preserve key on 401/403 during ambiguous retry recovery so session/CSRF expiry cannot lose it.
+                if (r.status === 400 || r.status === 422 || ((r.status === 401 || r.status === 403) && !isRetry)) {
                     clearPendingTopUp();
                     say(errorText(r.body, 'Top-up failed.'), false);
                     return;

@@ -58,6 +58,9 @@ class OrderExecutionServiceTest {
     @Autowired
     private OrderService orderService;
 
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     @MockitoBean
     private WalletPort walletPort;
 
@@ -302,7 +305,8 @@ class OrderExecutionServiceTest {
         );
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                testExecutionService.executeOrder(created.getId(), "userone")
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> testExecutionService.executeOrder(created.getId(), "userone"))
         );
         assertTrue(ex.getMessage().contains("exceeds maximum allowed limit"));
 

@@ -239,11 +239,12 @@ class OrderHttpAutoExecutionIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
                 .andExpect(jsonPath("$.error", containsString("Insufficient funds in wallet")));
 
-        // Phase 1 committed order exists and remains PENDING
+        // Phase 1 committed order transitions to terminal REJECTED
         Order order = orderRepository.findByUserAndClientOrderId(testUser, clientOrderId).orElseThrow();
-        assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(OrderStatus.REJECTED, order.getStatus());
         assertNull(order.getExecutionPrice());
         assertNull(order.getExecutedAt());
 
@@ -276,11 +277,12 @@ class OrderHttpAutoExecutionIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
                 .andExpect(jsonPath("$.error", containsString("No shares held for stock")));
 
-        // Phase 1 committed order exists and remains PENDING
+        // Phase 1 committed order transitions to terminal REJECTED
         Order order = orderRepository.findByUserAndClientOrderId(testUser, clientOrderId).orElseThrow();
-        assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(OrderStatus.REJECTED, order.getStatus());
         assertNull(order.getExecutionPrice());
         assertNull(order.getExecutedAt());
 

@@ -2,10 +2,14 @@ package com.stocktrading.simulator.repository;
 
 import com.stocktrading.simulator.model.Order;
 import com.stocktrading.simulator.model.OrderSide;
+import com.stocktrading.simulator.model.OrderStatus;
 import com.stocktrading.simulator.model.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -43,6 +47,16 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query("SELECT o FROM Order o JOIN FETCH o.user JOIN FETCH o.stock WHERE o.id = :id")
     Optional<Order> findByIdWithDetails(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM Order o JOIN FETCH o.user JOIN FETCH o.stock WHERE o.id = :id")
+    Optional<Order> findByIdWithDetailsForUpdate(@Param("id") Long id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Order o SET o.status = :nextStatus WHERE o.id = :id AND o.status = :expectedStatus")
+    int updateStatusIfCurrent(@Param("id") Long id,
+                              @Param("expectedStatus") OrderStatus expectedStatus,
+                              @Param("nextStatus") OrderStatus nextStatus);
 
     boolean existsByUserAndClientOrderId(User user, String clientOrderId);
 

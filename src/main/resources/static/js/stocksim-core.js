@@ -16,6 +16,13 @@ StockSim.csrf = function () {
     var m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
     return m ? decodeURIComponent(m[1]) : '';
 };
+StockSim._inflightControllers = new Set();
+window.addEventListener('pagehide', function () {
+    StockSim._inflightControllers.forEach(function (c) {
+        try { c.abort(); } catch (_) {}
+    });
+    StockSim._inflightControllers.clear();
+});
 StockSim.request = function (url, options) {
     options = options || {};
     var method = (options.method || 'GET').toUpperCase();
@@ -26,6 +33,7 @@ StockSim.request = function (url, options) {
     }
     var controller = new AbortController();
     var timeout = window.setTimeout(function () { controller.abort(); }, 15000);
+    if (!options.signal) StockSim._inflightControllers.add(controller);
     var signal = options.signal || controller.signal;
     return fetch(url, Object.assign({ credentials: 'same-origin' }, options, { headers: headers, signal: signal }))
         .then(function (res) {
@@ -40,6 +48,7 @@ StockSim.request = function (url, options) {
                     if (res.status === 403) msg = 'Request denied. Refresh the page and try again.';
                     var err = new Error(msg);
                     err.status = res.status;
+                    err.body = body;
                     throw err;
                 }
                 if (t && body === null) {
@@ -48,7 +57,10 @@ StockSim.request = function (url, options) {
                 return body;
             });
         })
-        .finally(function () { window.clearTimeout(timeout); });
+        .finally(function () {
+            window.clearTimeout(timeout);
+            StockSim._inflightControllers.delete(controller);
+        });
 };
 
 StockSim.showPageAlert = function (message, ok) {

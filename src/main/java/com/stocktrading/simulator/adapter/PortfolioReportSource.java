@@ -43,7 +43,7 @@ public class PortfolioReportSource implements ReportSource {
 
             BigDecimal avgCost = h.getAverageCost();
             BigDecimal currentPrice = h.getStock().getCurrentPrice().setScale(2, RoundingMode.HALF_UP);
-            BigDecimal invested = BigDecimal.valueOf(qty).multiply(avgCost).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal invested = h.getRemainingCostBasis().setScale(2, RoundingMode.HALF_UP);
             BigDecimal marketValue = BigDecimal.valueOf(qty).multiply(currentPrice).setScale(2, RoundingMode.HALF_UP);
             BigDecimal unrealizedPnl = marketValue.subtract(invested).setScale(2, RoundingMode.HALF_UP);
 

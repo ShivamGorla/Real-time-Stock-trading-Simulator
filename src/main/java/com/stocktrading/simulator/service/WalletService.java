@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -48,6 +49,7 @@ import java.util.Optional;
 public class WalletService {
 
     public static final BigDecimal INITIAL_BALANCE = new BigDecimal("100000.00");
+    public static final BigDecimal MIN_MUTATION_AMOUNT = Wallet.MIN_MUTATION_AMOUNT;
     public static final String DEFAULT_CURRENCY = "INR";
     public static final int MAX_PAGE_SIZE = 100;
 
@@ -114,7 +116,7 @@ public class WalletService {
             );
         }
 
-        validateMutationParameters(userId, amount, category, referenceId);
+        BigDecimal normalizedAmount = normalizeAndValidateMutationParameters(userId, amount, category, referenceId);
 
         Wallet wallet = walletRepository.findByUserId(userId)
             .orElseThrow(() -> new IllegalStateException("Wallet not found for user ID: " + userId));
@@ -123,7 +125,7 @@ public class WalletService {
         Optional<WalletTransaction> existing =
             walletTransactionRepository.findByWalletIdAndReferenceId(wallet.getId(), referenceId);
         if (existing.isPresent()) {
-            validateIdempotentPayload(existing.get(), TransactionType.DEBIT, category, amount);
+            validateIdempotentPayload(existing.get(), TransactionType.DEBIT, category, normalizedAmount);
             return existing.get();
         }
 
@@ -133,14 +135,14 @@ public class WalletService {
                 Wallet currentWallet = walletRepository.findByUserId(userId)
                     .orElseThrow(() -> new IllegalStateException("Wallet not found for user ID: " + userId));
 
-                currentWallet.debit(amount);
+                currentWallet.debit(normalizedAmount);
                 walletRepository.save(currentWallet);
 
                 WalletTransaction txn = new WalletTransaction(
                     currentWallet,
                     TransactionType.DEBIT,
                     category,
-                    amount,
+                    normalizedAmount,
                     currentWallet.getBalance(),
                     currentWallet.getCurrency(),
                     referenceId,
@@ -153,7 +155,7 @@ public class WalletService {
             // The failed transaction has rolled back. Query fresh to recover winning record.
             return walletTransactionRepository.findByWalletIdAndReferenceId(wallet.getId(), referenceId)
                 .map(winner -> {
-                    validateIdempotentPayload(winner, TransactionType.DEBIT, category, amount);
+                    validateIdempotentPayload(winner, TransactionType.DEBIT, category, normalizedAmount);
                     return winner;
                 })
                 .orElseThrow(() -> ex);
@@ -178,7 +180,7 @@ public class WalletService {
             );
         }
 
-        validateMutationParameters(userId, amount, category, referenceId);
+        BigDecimal normalizedAmount = normalizeAndValidateMutationParameters(userId, amount, category, referenceId);
 
         Wallet wallet = walletRepository.findByUserId(userId)
             .orElseThrow(() -> new IllegalStateException("Wallet not found for user ID: " + userId));
@@ -187,7 +189,7 @@ public class WalletService {
         Optional<WalletTransaction> existing =
             walletTransactionRepository.findByWalletIdAndReferenceId(wallet.getId(), referenceId);
         if (existing.isPresent()) {
-            validateIdempotentPayload(existing.get(), TransactionType.CREDIT, category, amount);
+            validateIdempotentPayload(existing.get(), TransactionType.CREDIT, category, normalizedAmount);
             return existing.get();
         }
 
@@ -197,14 +199,14 @@ public class WalletService {
                 Wallet currentWallet = walletRepository.findByUserId(userId)
                     .orElseThrow(() -> new IllegalStateException("Wallet not found for user ID: " + userId));
 
-                currentWallet.credit(amount);
+                currentWallet.credit(normalizedAmount);
                 walletRepository.save(currentWallet);
 
                 WalletTransaction txn = new WalletTransaction(
                     currentWallet,
                     TransactionType.CREDIT,
                     category,
-                    amount,
+                    normalizedAmount,
                     currentWallet.getBalance(),
                     currentWallet.getCurrency(),
                     referenceId,
@@ -216,7 +218,7 @@ public class WalletService {
             // Step 3: Catch commit-time unique constraint violation (concurrent identical request)
             return walletTransactionRepository.findByWalletIdAndReferenceId(wallet.getId(), referenceId)
                 .map(winner -> {
-                    validateIdempotentPayload(winner, TransactionType.CREDIT, category, amount);
+                    validateIdempotentPayload(winner, TransactionType.CREDIT, category, normalizedAmount);
                     return winner;
                 })
                 .orElseThrow(() -> ex);
@@ -278,15 +280,26 @@ public class WalletService {
         return walletRepository.findByUserId(userId);
     }
 
-    private void validateMutationParameters(Long userId,
-                                            BigDecimal amount,
-                                            TransactionCategory category,
-                                            String referenceId) {
+    /**
+     * Normalizes monetary input once to paise precision (scale 2, HALF_UP) before validation
+     * so wallet mutations, ledger entries, and idempotency checks always use the exact same amount.
+     */
+    private BigDecimal normalizeAndValidateMutationParameters(Long userId,
+                                                              BigDecimal amount,
+                                                              TransactionCategory category,
+                                                              String referenceId) {
         if (userId == null) {
             throw new IllegalArgumentException("User ID cannot be null");
         }
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (amount == null) {
             throw new IllegalArgumentException("Transaction amount must be strictly positive");
+        }
+        BigDecimal normalizedAmount = amount.setScale(2, RoundingMode.HALF_UP);
+        if (normalizedAmount.compareTo(MIN_MUTATION_AMOUNT) < 0) {
+            throw new IllegalArgumentException("Transaction amount must be at least " + MIN_MUTATION_AMOUNT + " after paise normalization");
+        }
+        if (normalizedAmount.compareTo(Wallet.MAX_BALANCE) > 0) {
+            throw new IllegalArgumentException("Transaction amount exceeds maximum supported balance: " + Wallet.MAX_BALANCE);
         }
         if (category == null) {
             throw new IllegalArgumentException("Transaction category cannot be null");
@@ -294,6 +307,7 @@ public class WalletService {
         if (referenceId == null || referenceId.isBlank()) {
             throw new IllegalArgumentException("Reference ID cannot be empty");
         }
+        return normalizedAmount;
     }
 
     private void validateIdempotentPayload(WalletTransaction existing,

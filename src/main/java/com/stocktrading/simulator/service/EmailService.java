@@ -51,6 +51,15 @@ public class EmailService {
                 + "This link works once and expires in 30 minutes. If you did not ask for this, ignore this email.");
     }
 
+    @Async
+    public void sendPendingRegistration(String email, String rawToken) {
+        send(email, "Finish creating your StockSim account",
+            "Hello,\n\n"
+                + "Confirm your email address and choose your username and password to finish creating your StockSim account:\n"
+                + baseUrl + "/complete-registration.html?token=" + rawToken + "\n\n"
+                + "This link works once and expires in 30 minutes. If you did not request this, ignore this email.");
+    }
+
     private void send(String to, String subject, String body) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (sender == null) {

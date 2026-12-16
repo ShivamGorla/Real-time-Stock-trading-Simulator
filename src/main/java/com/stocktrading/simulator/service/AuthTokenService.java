@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.function.LongFunction;
 
 /** Creates and consumes single-use verification / reset tokens. Raw tokens are never stored or logged. */
 @Service
@@ -81,6 +82,39 @@ public class AuthTokenService {
             throw new IllegalArgumentException("This link has already been used.");
         }
         return token.getUser();
+    }
+
+    /**
+     * Serializes token consumption against the owning {@link User} row lock so two concurrent
+     * resets using different valid tokens for the same user cannot both succeed.
+     */
+    @Transactional
+    public User consumeWithUserLock(String rawToken, AuthToken.Type type, LongFunction<User> userLoader) {
+        if (rawToken == null || rawToken.isBlank() || rawToken.length() > 128) {
+            throw new IllegalArgumentException("This link is invalid.");
+        }
+        String hash = sha256(rawToken.trim());
+        AuthToken token = tokens.findByTokenHashAndType(hash, type)
+            .orElseThrow(() -> new IllegalArgumentException("This link is invalid."));
+        User lockedUser = userLoader.apply(token.getUser().getId());
+        AuthToken lockedToken = tokens.findByTokenHashAndType(hash, type)
+            .orElseThrow(() -> new IllegalArgumentException("This link is invalid."));
+        Instant now = Instant.now();
+        if (lockedToken.getUsedAt() != null) {
+            throw new IllegalArgumentException("This link has already been used.");
+        }
+        if (lockedToken.getExpiresAt().isBefore(now)) {
+            throw new IllegalArgumentException("This link has expired. Request a new one.");
+        }
+        if (tokens.markUsed(lockedToken.getId(), now) != 1) {
+            throw new IllegalArgumentException("This link has already been used.");
+        }
+        return lockedUser;
+    }
+
+    @Transactional
+    public int invalidateOutstanding(User user, AuthToken.Type type) {
+        return tokens.invalidateOutstanding(user, type, Instant.now());
     }
 
     static String sha256(String value) {

@@ -96,10 +96,12 @@ public final class PdfReportBuilder {
             newPage();
             drawRow(columns, bold); // repeat header on the new page
         }
-        float colWidth = (PDRectangle.A4.getWidth() - 2 * MARGIN) / columns.size();
+        float[] widths = columnWidths();
+        float x = MARGIN;
         for (int i = 0; i < columns.size(); i++) {
             String value = i < cells.size() ? cells.get(i) : "";
-            text(font, FONT_SIZE, MARGIN + i * colWidth, y - 11, fit(value, font, colWidth - 6));
+            text(font, FONT_SIZE, x, y - 11, fit(value, font, widths[i] - 6));
+            x += widths[i];
         }
         y -= ROW_HEIGHT;
         if (font == bold) {
@@ -107,6 +109,23 @@ public final class PdfReportBuilder {
             content.lineTo(PDRectangle.A4.getWidth() - MARGIN, y + 2);
             content.stroke();
         }
+    }
+
+    private float[] columnWidths() {
+        float total = PDRectangle.A4.getWidth() - 2 * MARGIN;
+        float[] widths = new float[columns.size()];
+        if (columns.size() > 1 && columns.get(0) != null
+                && columns.get(0).toLowerCase(java.util.Locale.ROOT).contains("date")) {
+            float dateWidth = Math.min(110f, total * 0.24f);
+            widths[0] = dateWidth;
+            float rest = (total - dateWidth) / (columns.size() - 1);
+            for (int i = 1; i < columns.size(); i++) {
+                widths[i] = rest;
+            }
+            return widths;
+        }
+        java.util.Arrays.fill(widths, total / columns.size());
+        return widths;
     }
 
     private void text(PDFont font, float size, float x, float baseline, String s) throws IOException {

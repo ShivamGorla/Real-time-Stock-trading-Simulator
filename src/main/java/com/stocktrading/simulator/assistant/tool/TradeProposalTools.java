@@ -47,11 +47,12 @@ public class TradeProposalTools extends AbstractAssistantTool {
                 "enum", List.of("BUY", "SELL"),
                 "description", "Proposed trade side: BUY or SELL"
         ));
+        int maxQty = tradeProposalService.getMaxQuantity();
         properties.put("quantity", Map.of(
                 "type", "integer",
                 "minimum", 1,
-                "maximum", TradeProposalService.MAX_PROPOSAL_QUANTITY,
-                "description", "Number of shares to trade (positive integer between 1 and " + TradeProposalService.MAX_PROPOSAL_QUANTITY + ")"
+                "maximum", maxQty,
+                "description", "Number of shares to trade (positive integer between 1 and " + maxQty + ")"
         ));
 
         Map<String, Object> parameters = Map.of(

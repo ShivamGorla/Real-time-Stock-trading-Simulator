@@ -271,11 +271,12 @@ class HoldingTest {
     @Test
     @DisplayName("applyBuy: Correctly applies pre-calculated BuyCalculation")
     void applyBuy_AppliesCalculatedState() {
-        Holding.BuyCalculation calc = new Holding.BuyCalculation(25, new BigDecimal("175.500000"));
+        Holding.BuyCalculation calc = new Holding.BuyCalculation(25, new BigDecimal("175.500000"), new BigDecimal("4387.50"));
         holding.applyBuy(calc);
 
         assertEquals(25, holding.getQuantity());
         assertEquals(new BigDecimal("175.500000"), holding.getAverageCost());
+        assertEquals(new BigDecimal("4387.50"), holding.getRemainingCostBasis());
         assertNotNull(holding.getUpdatedAt());
     }
 
@@ -316,13 +317,16 @@ class HoldingTest {
         Holding.SellCalculation calc = new Holding.SellCalculation(
             new BigDecimal("150.00"),
             new BigDecimal("150.00"),
-            5
+            5,
+            new BigDecimal("500.00"),
+            new BigDecimal("100.000000")
         );
 
         holding.applySell(calc);
 
         assertEquals(5, holding.getQuantity());
         assertEquals(new BigDecimal("150.00"), holding.getTotalRealizedPnl());
+        assertEquals(new BigDecimal("500.00"), holding.getRemainingCostBasis());
         assertNotNull(holding.getUpdatedAt());
     }
 }

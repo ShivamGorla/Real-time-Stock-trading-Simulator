@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.Check;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 @Entity
@@ -16,6 +17,7 @@ public class Wallet {
 
     /** MySQL DECIMAL(15,2) maximum; shared by persistence and read-only trade previews. */
     public static final BigDecimal MAX_BALANCE = new BigDecimal("9999999999999.99");
+    public static final BigDecimal MIN_MUTATION_AMOUNT = new BigDecimal("0.01");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,32 +52,50 @@ public class Wallet {
         if (balance == null) {
             throw new IllegalArgumentException("Balance cannot be null");
         }
-        if (balance.compareTo(BigDecimal.ZERO) < 0) {
+        BigDecimal normalizedBalance = balance.setScale(2, RoundingMode.HALF_UP);
+        if (normalizedBalance.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Initial balance cannot be negative");
         }
+        if (normalizedBalance.compareTo(MAX_BALANCE) > 0) {
+            throw new IllegalArgumentException("Initial balance exceeds maximum supported balance: " + MAX_BALANCE);
+        }
         this.user = user;
-        this.balance = balance;
+        this.balance = normalizedBalance;
         this.currency = (currency != null && !currency.isBlank()) ? currency : "INR";
     }
 
     public void debit(BigDecimal amount) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (amount == null) {
             throw new IllegalArgumentException("Debit amount must be positive");
         }
-        if (this.balance.compareTo(amount) < 0) {
+        BigDecimal normalized = amount.setScale(2, RoundingMode.HALF_UP);
+        if (normalized.compareTo(MIN_MUTATION_AMOUNT) < 0) {
+            throw new IllegalArgumentException("Debit amount must be positive");
+        }
+        if (this.balance.compareTo(normalized) < 0) {
             throw new InsufficientBalanceException(
                 "Insufficient balance: current balance is " + this.balance + " " + this.currency +
-                ", required " + amount + " " + this.currency
+                ", required " + normalized + " " + this.currency
             );
         }
-        this.balance = this.balance.subtract(amount);
+        this.balance = this.balance.subtract(normalized).setScale(2, RoundingMode.HALF_UP);
     }
 
     public void credit(BigDecimal amount) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (amount == null) {
             throw new IllegalArgumentException("Credit amount must be positive");
         }
-        this.balance = this.balance.add(amount);
+        BigDecimal normalized = amount.setScale(2, RoundingMode.HALF_UP);
+        if (normalized.compareTo(MIN_MUTATION_AMOUNT) < 0) {
+            throw new IllegalArgumentException("Credit amount must be positive");
+        }
+        BigDecimal resultingBalance = this.balance.add(normalized).setScale(2, RoundingMode.HALF_UP);
+        if (resultingBalance.compareTo(MAX_BALANCE) > 0) {
+            throw new IllegalStateException(
+                "Credit of " + normalized + " would cause wallet balance to exceed maximum allowed limit of " + MAX_BALANCE
+            );
+        }
+        this.balance = resultingBalance;
     }
 
     @PrePersist
@@ -97,10 +117,14 @@ public class Wallet {
         if (balance == null) {
             throw new IllegalArgumentException("Balance cannot be null");
         }
-        if (balance.compareTo(BigDecimal.ZERO) < 0) {
+        BigDecimal normalized = balance.setScale(2, RoundingMode.HALF_UP);
+        if (normalized.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Balance cannot be negative");
         }
-        this.balance = balance;
+        if (normalized.compareTo(MAX_BALANCE) > 0) {
+            throw new IllegalArgumentException("Balance exceeds maximum supported balance: " + MAX_BALANCE);
+        }
+        this.balance = normalized;
     }
     public String getCurrency() { return currency; }
     public void setCurrency(String currency) { this.currency = currency; }

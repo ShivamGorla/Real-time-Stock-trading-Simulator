@@ -1,5 +1,6 @@
 package com.stocktrading.simulator.adapter;
 
+import com.stocktrading.simulator.exception.WalletBalanceLimitExceededException;
 import com.stocktrading.simulator.model.TransactionCategory;
 import com.stocktrading.simulator.model.TransactionType;
 import com.stocktrading.simulator.model.Wallet;
@@ -72,7 +73,7 @@ public class JpaWalletTopUpAdapter implements WalletTopUpPort {
 
         BigDecimal resultingBalance = wallet.getBalance().add(normalizedAmount);
         if (resultingBalance.compareTo(JpaWalletAdapter.MAX_WALLET_DECIMAL) > 0) {
-            throw new IllegalStateException(
+            throw new WalletBalanceLimitExceededException(
                 "Top-up of " + normalizedAmount + " would cause wallet balance to exceed maximum allowed limit of "
                     + JpaWalletAdapter.MAX_WALLET_DECIMAL
             );
