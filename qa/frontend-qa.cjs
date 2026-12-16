@@ -508,9 +508,14 @@ async function main() {
         const baseline = await measureHeader();
         const supportsVt = await page.evaluate(() => 'viewTransitionName' in document.documentElement.style);
         if (supportsVt) assert.equal(baseline.headerVt, 'site-header');
+        const waitForTransitionSettled = () => page.waitForFunction(() => {
+            const m = document.getElementById('main');
+            return m && !m.classList.contains('vt-fallback-enter');
+        });
         for (let i = 1; i < navOrder.length; i++) {
             await page.locator(`#site-nav a[href="${navOrder[i]}"]`).click();
             await page.waitForURL('**' + navOrder[i]);
+            await waitForTransitionSettled();
             const cur = await measureHeader();
             assert(Math.abs(cur.brand.left - baseline.brand.left) <= 1, `Brand shifted on ${navOrder[i]}: ${cur.brand.left} vs ${baseline.brand.left}`);
             assert(Math.abs(cur.nav.left - baseline.nav.left) <= 1, `Nav shifted on ${navOrder[i]}: ${cur.nav.left} vs ${baseline.nav.left}`);
@@ -520,9 +525,11 @@ async function main() {
         // Browser Back and Forward verification
         await page.goBack();
         await page.waitForURL('**/account.html');
+        await waitForTransitionSettled();
         assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('main')).opacity), '1');
         await page.goForward();
         await page.waitForURL('**/dashboard.html');
+        await waitForTransitionSettled();
         assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('main')).opacity), '1');
     });
 
